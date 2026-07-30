@@ -1,0 +1,20 @@
+{
+  "name": "playlinks-agent-guardrails",
+  "interface": {
+    "displayName": "PlayLinks Agent Guardrails"
+  },
+  "plugins": [
+    {
+      "name": "agent-workspace-guardrails",
+      "source": {
+        "source": "local",
+        "path": "./plugins/agent-workspace-guardrails"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

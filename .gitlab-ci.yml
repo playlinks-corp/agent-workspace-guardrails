@@ -1,0 +1,75 @@
+image: python:3.12-slim
+
+stages:
+  - validate
+  - package
+  - release
+
+# No `tags:` on purpose. Add one only if your runners are tag-gated; a job
+# whose tags match no runner is never picked up and fails as
+# stuck_or_timeout_failure. Releases therefore do not depend on CI:
+# `scripts/publish_release.py` performs the same publish from a maintainer's
+# machine. See docs/maintainer-release.md.
+
+validate:
+  stage: validate
+  variables:
+    PYTHONDONTWRITEBYTECODE: "1"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - git config --global user.email ci@example.com
+    - git config --global user.name CI
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script:
+    - bash -n scripts/install.sh
+    - python3 -m unittest discover -s tests -v
+    - python3 scripts/validate.py
+    - python3 scripts/package_release.py --check
+    - python3 -m compileall -q installer payload plugins scripts tests
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+package:
+  stage: package
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script:
+    - test "$CI_COMMIT_TAG" = "v$(cat VERSION)"
+    - python3 scripts/package_release.py
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 year
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$/'
+
+# Uploads every asset to the generic package registry and links the release to
+# those URLs. Release-page uploads are browser-only, so linking the registry is
+# what makes `glab release download` and plain curl work at all.
+release:
+  stage: release
+  needs:
+    - job: package
+      artifacts: true
+  script:
+    - test "$CI_COMMIT_TAG" = "v$(cat VERSION)"
+    - python3 scripts/publish_release.py
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$/'
+
+# The GitLab push mirror copies branches and tags but not releases, so the
+# public GitHub release is created separately. Needs GH_TOKEN (masked,
+# public_repo scope) in the project's CI/CD variables.
+github-release:
+  stage: release
+  needs:
+    - job: package
+      artifacts: true
+  script:
+    - test "$CI_COMMIT_TAG" = "v$(cat VERSION)"
+    - python3 scripts/publish_github_release.py
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$/ && $GH_TOKEN'

@@ -1,0 +1,29 @@
+{
+  "name": "agent-workspace-guardrails",
+  "version": "0.2.1",
+  "description": "Install and maintain strict, project-scoped AI agent workflow guardrails.",
+  "author": {
+    "name": "PlayLinks"
+  },
+  "homepage": "https://github.com/playlinks-corp/agent-workspace-guardrails",
+  "repository": "https://github.com/playlinks-corp/agent-workspace-guardrails.git",
+  "keywords": [
+    "agents",
+    "guardrails",
+    "workspace",
+    "git"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agent Workspace Guardrails",
+    "shortDescription": "Strict project-local workflow and Git guardrails",
+    "longDescription": "Portable workspace rules, lifecycle context, planning discipline, secret scanning, and accurate commit attribution for Claude Code, Codex, and Antigravity.",
+    "developerName": "PlayLinks",
+    "category": "Productivity",
+    "capabilities": [
+      "Project workflow",
+      "Git validation"
+    ],
+    "defaultPrompt": "Use Agent Workspace Guardrails to verify or update this project's strict agent workflow."
+  }
+}

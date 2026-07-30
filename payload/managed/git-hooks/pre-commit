@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+patterns=(
+  '\b(AKIA|ASIA)[0-9A-Z]{16}\b'
+  '\bgh[pousr]_[A-Za-z0-9]{20,}\b'
+  '\bglpat-[A-Za-z0-9_-]{20,}\b'
+  '\bsk-ant-[A-Za-z0-9_-]{20,}\b'
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  '\bxox[baprs]-[A-Za-z0-9-]{10,}\b'
+  '\beyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{20,}\.'
+  '[Aa]uthorization:[[:space:]]*Bearer[[:space:]]+[A-Za-z0-9._~+/=-]{20,}'
+)
+
+fail=0
+while IFS= read -r -d '' file; do
+  if git show ":$file" 2>/dev/null | LC_ALL=C grep -qI .; then
+    for pattern in "${patterns[@]}"; do
+      hits="$(git show ":$file" | grep -nE -e "$pattern" \
+        | grep -v 'pragma: allowlist secret' | cut -d: -f1 \
+        | paste -sd ',' - || true)"
+      if [ -n "$hits" ]; then
+        echo "pre-commit: possible secret in staged '$file' (line(s) $hits)" >&2
+        fail=1
+      fi
+    done
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$fail" -ne 0 ]; then
+  echo "pre-commit: blocked. Remove the secret or document a safe placeholder." >&2
+  exit 1
+fi
+
+root="$(git rev-parse --show-toplevel)"
+python3 "$root/.agents/guardrails/lint.py" --project "$root"

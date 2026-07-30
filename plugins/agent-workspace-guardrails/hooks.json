@@ -1,0 +1,11 @@
+{
+  "workspace-guardrails-context": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 .agents/plugins/agent-workspace-guardrails/hooks/antigravity-pre-invocation.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

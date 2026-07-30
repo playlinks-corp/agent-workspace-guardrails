@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MSG_FILE="$1"
+ROOT="$(git rev-parse --show-toplevel)"
+RE='^Co-Authored-By: [A-Za-z][^()]{0,70}\([A-Za-z][A-Za-z0-9 -]{0,30}\)$'
+
+agent=0
+[ -n "${CLAUDECODE:-}${CLAUDE_CODE_ENTRYPOINT:-}${CODEX_SANDBOX:-}${GEMINI_CLI:-}${AGENT_COMMIT:-}" ] && agent=1
+codex=0
+[ -n "${CODEX_THREAD_ID:-}${CODEX_TRANSCRIPT_PATH:-}" ] && codex=1
+if [ -n "${HUMAN_COMMIT:-}" ]; then
+  agent=0
+  codex=0
+fi
+
+body="$(grep -v '^#' "$MSG_FILE" | sed -e 's/[[:space:]]*$//' | awk 'NF' || true)"
+last="$(printf '%s\n' "$body" | tail -1)"
+
+if [ "$codex" = 1 ]; then
+  helper="$ROOT/.agents/guardrails/hooks/codex-commit-trailer.sh"
+  if ! expected="$("$helper")"; then
+    echo "commit-msg: active Codex model/effort could not be resolved." >&2
+    exit 1
+  fi
+  if [ "$last" = "$expected" ]; then
+    exit 0
+  fi
+  echo "commit-msg: trailer does not match the active Codex model/effort." >&2
+  echo "  Expected final line: $expected" >&2
+  [ -n "$last" ] && echo "  Actual final line:   $last" >&2
+  exit 1
+fi
+
+if printf '%s' "$last" | grep -qE "$RE"; then
+  exit 0
+fi
+if printf '%s\n' "$body" | grep -qiE '^Co-Authored-By:'; then
+  echo "commit-msg: Co-Authored-By trailer is malformed or not final." >&2
+  exit 1
+fi
+if [ "$agent" = 1 ]; then
+  echo "commit-msg: agent session detected but the required trailer is missing." >&2
+  exit 1
+fi
+echo "commit-msg: note — no agent trailer (human commit assumed)" >&2

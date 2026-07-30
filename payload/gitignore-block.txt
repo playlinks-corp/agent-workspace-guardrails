@@ -1,0 +1,5 @@
+# Agent Workspace Guardrails local state
+.agents/local/
+.agents/tmp/
+.agents/sessions/active/*
+!.agents/sessions/active/.gitkeep

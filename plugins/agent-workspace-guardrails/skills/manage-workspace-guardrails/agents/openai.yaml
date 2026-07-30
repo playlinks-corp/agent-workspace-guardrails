@@ -1,0 +1,4 @@
+interface:
+  display_name: "Workspace Guardrails"
+  short_description: "Install and maintain strict project agent guardrails"
+  default_prompt: "Use $manage-workspace-guardrails to install or update strict agent rules in this project."

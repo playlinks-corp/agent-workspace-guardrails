@@ -1,0 +1,89 @@
+# Changelog
+
+Semantic Versioning을 따른다.
+
+## 0.2.1 — 2026-07-30
+
+첫 공개 릴리스. Claude Code, Codex, Antigravity에 동일한 엄격한 작업 규칙을
+**하나의 Git repository에만** 설치한다. 전역 설정을 건드리지 않고, 프로젝트가
+추적하는 파일과 Git hooks로 동작을 재현한다.
+
+### 설치 표면
+
+- Claude Code: 배포본에 포함된 project-local marketplace + native plugin
+  (project scope). 원격 인증이나 네트워크에 의존하지 않는다.
+- Codex: `.agents/skills/` + `.codex/hooks.json` (project scope). native
+  plugin은 user scope로만 활성화되므로 `--codex-native`에서만 설치한다.
+- Antigravity: `.agents/plugins/agent-workspace-guardrails/` workspace plugin.
+  SessionStart event가 없어 첫 `PreInvocation`에 주입한다.
+- Git: `.githooks/` + `core.hooksPath`.
+
+### 규칙
+
+- `AGENTS.md` 단일 source of truth와 얇은 vendor adapter (CLAUDE.md ≤200 B).
+- index 기반 progressive disclosure memory. INDEX를 양방향으로 검사한다.
+- 승인된 durable plan(`## Status` 필수)과 상태 index.
+- active session note와 handoff lifecycle. `LATEST.md`는 존재하는 handoff 중
+  가장 최근 **날짜**를 가리켜야 한다(같은 날 handoff 사이 순서는 강제하지 않음).
+- staged secret-pattern 8종 차단 + 문서화된 placeholder용
+  `pragma: allowlist secret`.
+- 실제 활성 model/effort를 사용하는 commit trailer 검증. 회귀 스위트
+  (`tests/commit-trailer.py`)가 배포본에 포함되고 lint가 실행한다.
+- managed 파일 drift와 unmanaged collision 차단.
+- Codex SessionStart matcher를 substring이 아니라 파싱해 검사한다. `startup`만
+  받는 matcher는 resume/clear/compact 세션에서 규칙을 조용히 누락시킨다.
+- project가 자체 `.agents/hooks/session-start.sh`를 유지하면 bundle hook은
+  침묵한다 — 채택한 프로젝트에서 rules index가 세션당 정확히 1회 주입된다.
+
+### 여러 repo 관할
+
+`--workspace-mode multi-repo`는 project와 `.git`을 가진 직계 자식 전부를 같은
+`.githooks`에 넣는다. repo 목록은 하드코딩하지 않고 `list-repos.sh`가
+발견하므로 새로 clone한 sibling이 자동으로 관할에 들어온다. 하드코딩 목록은
+새 repo를 조용히 관할 밖에 남긴다.
+
+- 모드는 lock/state에 기록되고 이후 `update`가 승계한다. project가 스스로
+  모드를 바꾸지 않는다.
+- 미보호 sibling은 lint 하드 실패 + session 시작 경고다. 경고로만 두면 그
+  repo의 commit이 검사를 우회한다.
+- 이미 다른 `core.hooksPath`가 설정된 sibling은 자동 교체하지 않고 중단한다.
+  교체는 `install-githooks.sh`라는 명시적 행위로만 일어난다.
+- hook 경로는 문자열이 아니라 대상으로 비교한다. shell helper는 논리 경로를,
+  Python은 물리 경로를 보고하므로 symlink를 지난 project는 문자열 비교로는
+  복구 script를 몇 번 돌려도 검사를 통과할 수 없다.
+
+### 설치 자산
+
+- `install.sh` / `install.ps1`: 받기 → checksum 검증 → 설치 → `verify`.
+  획득 순서는 `--from` → GitHub release → (설정된 경우) 사내 registry → `glab`
+  → git clone. GitHub release 자산은 **인증 없이** 받을 수 있으므로 공개 설치에
+  토큰이 필요 없다.
+- self-extracting `.pyz`: 배포본 전체를 담아 Python만 있으면 실행된다. 압축
+  없이 저장하므로 zlib 버전과 무관하게 바이트가 같다.
+- `.sha256`은 네 자산 전부를 담는 멀티라인 manifest다.
+- 사내 mirror 좌표는 `AGENT_GUARDRAILS_GITLAB_HOST`/`_PATH`/`_PROJECT_ID`/
+  `_API` 환경변수로 받는다. 없으면 공개 경로만 쓴다.
+- release page 업로드는 브라우저 세션에서만 접근 가능해 기계 다운로드가 404가
+  된다. 자산은 package registry / GitHub release 자산으로 발행하고 release는
+  그 URL을 link한다. 발행 script가 올린 자산을 다시 내려받아 바이트 비교한다.
+
+### 검증
+
+- `python3 -m unittest discover -s tests`: 설치 계약, 릴리스 자산, 패리티.
+- `scripts/validate.py`: 구조, version 동기화, 설치 script 정적 검사, 사내
+  좌표 재유입 차단.
+- `tests/test_parity.py`: scratch consumer에서 실제 `git commit`, secret
+  pattern 8종, 모든 drift 케이스를 실행한다.
+- `scripts/verify_parity.py`: 손으로 쓴 `.agents` 계층과 같은 mutation을 양쪽에
+  통과시켜 판정 차이를 리포트한다.
+
+### 알려진 제약
+
+- `install.ps1`은 Windows 실기 검증을 하지 않았다. 정적 검사(파라미터, LF,
+  checksum, bash probe)만 통과한 상태다.
+- CI `release` job은 runner가 tag-gated이면 실행되지 않는다. 그런 환경에서는
+  `publish_release.py`를 로컬에서 돌리는 것이 정본이다.
+- Antigravity는 자체 호스팅 마켓플레이스를 지원하지 않는다. workspace plugin
+  방식이 정본이다.
+- Claude/Codex 마켓플레이스 이름은 전역 단일 namespace다. 같은 이름으로 다른
+  source를 등록하면 기존 등록을 덮어쓴다 — `docs/marketplaces.md` 참조.
