@@ -2,6 +2,13 @@
 
 Semantic Versioning을 따른다.
 
+## Unreleased
+
+- `docs/marketplaces.md`: Claude 마켓플레이스 레지스트리가 이름 키 전역이라
+  공개 source 등록이 같은 이름의 project-local 등록을 덮어쓴다는 점과, 그
+  경우에도 project scope 설치물은 그대로이며 installer 재실행으로 복구된다는
+  점을 명기. 이름 분리는 하지 않기로 확정했다.
+
 ## 0.2.1 — 2026-07-30
 
 첫 공개 릴리스. Claude Code, Codex, Antigravity에 동일한 엄격한 작업 규칙을

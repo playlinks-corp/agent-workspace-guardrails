@@ -38,6 +38,29 @@ superpowers 같은 순수 플러그인과 달리 이 번들의 **본체는 repo 
 그래서 권장 흐름은 plugin 설치 **후** 스킬에 "이 리포에 가드레일을 설치해"
 라고 시키는 것이다. 스킬이 마켓플레이스 클론 안의 installer 를 찾아 실행한다.
 
+## 1-1. ⚠ 마켓플레이스 이름은 전역 단일 namespace
+
+Claude 의 마켓플레이스 레지스트리(`~/.claude/plugins/known_marketplaces.json`)는
+프로젝트별이 아니라 **이름 키 전역**이다. 이 번들은 같은 이름
+`playlinks-agent-guardrails` 을 두 종류 source 로 등록한다.
+
+- installer 가 각 consumer 에 복사하는 project-local marketplace
+  (`.agents/guardrails/claude-marketplace/`) — 팀 공유 모델
+- 공개 GitHub repo — 아직 설치가 없는 repo 에서 설치를 시작하는 경로
+
+**공개 source 를 등록하면 같은 이름의 project-local 등록을 덮어쓴다.**
+의도된 설계다(이름을 분리하지 않기로 결정). 분리하면
+`agent-workspace-guardrails@<name>` 참조가 installer, 각 consumer 의
+`.claude/settings.json`, 번들 매니페스트로 갈라지고 같은 플러그인을 가리키는
+이름이 둘이 된다.
+
+영향과 복구:
+
+- 덮어써도 **project scope 설치물(추적 파일 + Git hooks)은 그대로다.** Claude 가
+  플러그인을 어느 source 에서 resolve 하는지만 바뀐다.
+- 원래대로 돌리려면 해당 프로젝트에서 installer 를 다시 실행하면 된다
+  (project-local marketplace 를 재등록한다).
+
 ## 2. Claude Code
 
 ```bash
