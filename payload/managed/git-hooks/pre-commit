@@ -32,5 +32,11 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 
+# Structural lint is a property of the workspace that owns .agents/, not of every
+# repo routed through these hooks. In multi-repo mode a sibling checkout shares
+# this hooksPath but has no .agents/ of its own, so guard the call rather than
+# aborting the commit — the secret scan above still runs everywhere.
 root="$(git rev-parse --show-toplevel)"
-python3 "$root/.agents/guardrails/lint.py" --project "$root"
+if [ -f "$root/.agents/guardrails/lint.py" ]; then
+  python3 "$root/.agents/guardrails/lint.py" --project "$root"
+fi

@@ -11,6 +11,9 @@ import subprocess
 import sys
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_pointers  # noqa: E402  (same directory, not an installed package)
+
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "agent-workspace-guardrails"
 SKILL = PLUGIN / "skills" / "manage-workspace-guardrails"
@@ -149,6 +152,16 @@ def main() -> int:
         if plugin.get("name") == "agent-workspace-guardrails":
             if plugin.get("version") != version:
                 errors.append("Claude marketplace plugin version is out of sync")
+
+    # The manifests above are only half of "version sync". A release pointer left
+    # behind in the docs sends readers to the wrong tag or a nonexistent asset,
+    # which is worse than a stale manifest because it silently succeeds against
+    # the previous release.
+    for relative, number, found in release_pointers.find_stale(version, ROOT):
+        errors.append(
+            f"{relative}:{number} release pointer {found!r} != {version} "
+            "(fix: python3 scripts/set_version.py $(cat VERSION))"
+        )
 
     for manifest in (codex_manifest, claude_manifest, antigravity_manifest):
         if manifest.get("name") != "agent-workspace-guardrails":

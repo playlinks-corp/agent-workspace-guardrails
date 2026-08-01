@@ -68,9 +68,9 @@ Git for Windows의 `sh.exe`를 찾아보고 없으면 경고한다. **Windows �
 항상 `main`이 아니라 검토한 SemVer tag를 받는다.
 
 ```bash
-git clone --branch v0.2.1 --depth 1 \
+git clone --branch v0.2.2 --depth 1 \
   https://github.com/playlinks-corp/agent-workspace-guardrails.git \
-  /tmp/agent-workspace-guardrails-v0.2.1
+  /tmp/agent-workspace-guardrails-v0.2.2
 ```
 
 사내 mirror 에서 받으려면 그 URL 을 쓰고 `--source` 로 provenance 를 맞춘다.
@@ -79,7 +79,7 @@ checksum release asset을 받았다면 먼저 확인한다.
 
 ```bash
 cd /tmp
-shasum -a 256 -c agent-workspace-guardrails-0.2.0.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.2.2.sha256
 ```
 
 ### 4.2 대상 프로젝트에 설치
@@ -87,7 +87,7 @@ shasum -a 256 -c agent-workspace-guardrails-0.2.0.sha256
 대상 repository root에서 실행한다.
 
 ```bash
-python3 /tmp/agent-workspace-guardrails-v0.2.0/installer/guardrails.py \
+python3 /tmp/agent-workspace-guardrails-v0.2.2/installer/guardrails.py \
   install --project .
 ```
 

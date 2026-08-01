@@ -4,6 +4,65 @@ Semantic Versioning을 따른다.
 
 ## Unreleased
 
+## 0.2.2 — 2026-08-01
+
+### 수정
+
+- **multi-repo 모드에서 sibling repo 커밋이 전부 실패하던 문제** (`payload/
+  managed/git-hooks/pre-commit`). 훅이 구조 lint를 `git rev-parse
+  --show-toplevel` 기준으로 실행했는데, sibling repo에서 커밋하면 그 값이
+  **sibling 루트**라 `.agents/guardrails/lint.py`가 없어
+  `python3: can't open file …` 로 커밋이 중단됐다. 네이티브 훅
+  (`.agents/hooks/pre-commit`)에 있던 존재 가드가 managed 포팅 때 누락된 것이
+  원인이다. lint는 `.agents/`를 소유한 워크스페이스의 속성이므로 파일이 있을
+  때만 실행하도록 되돌렸다. 시크릿 스캔은 이전에도, 지금도 모든 repo에서
+  실행된다.
+
+  네이티브 훅을 유지하는 `--adopt-compatible` 소비자에서는 드러나지 않던
+  결함이라, 순수 managed + multi-repo 첫 소비자
+  (`b2b/back-office/workspace`)에서 처음 노출됐다.
+
+  회귀 테스트: `tests/test_parity.py::RealCommitParity::
+  test_clean_commit_in_a_governed_sibling_repo_succeeds` — 수정을 되돌리면
+  실패하는 것을 실측 확인했다.
+
+- **같은 원인으로 sibling repo에서 Codex 커밋이 차단되던 문제** (`payload/
+  managed/git-hooks/commit-msg`). 위와 동일한 뿌리인데 고치는 방향은 반대다.
+  훅이 Codex trailer helper 경로를 `git rev-parse --show-toplevel` 기준으로
+  잡아서, sibling에서 커밋하면 없는 파일을 실행하려다
+  `commit-msg: active Codex model/effort could not be resolved.` 로 끝났다 —
+  실제 원인(파일 없음)과 다른 진단이다.
+
+  여기서는 lint처럼 건너뛸 수 없다. 건너뛰면 정작 에이전트가 커밋하는 repo에서
+  커밋 attribution 강제가 조용히 사라진다. 그래서 네이티브 훅과
+  `install-githooks.sh`가 하는 방식대로 helper를 **훅 자신의 위치**(`$0`)
+  기준으로 해석하도록 바꿨다. 소유 프로젝트는 `core.hooksPath=.githooks`
+  (상대), sibling은 `install-githooks.sh`가 넣는 절대 경로인데 양쪽 모두에서
+  올바르게 해석된다. helper가 실제로 없으면 이제 그 사실을 정확히 보고하고
+  복구 명령까지 안내한 뒤 fail-closed로 막는다.
+
+  회귀 테스트: `tests/test_parity.py::RealCommitParity::
+  test_codex_trailer_is_still_enforced_in_a_governed_sibling_repo` — 되돌리면
+  실패하는 것을 실측 확인했다. 이 테스트는 sibling에서 trailer 불일치가 여전히
+  **차단**되는지까지 확인하므로, 강제가 사라지는 회귀도 함께 잡는다.
+
+- **릴리스 포인터가 문서에 남아 이전 버전을 가리키던 문제**
+  (`scripts/release_pointers.py` 신설). `set_version.py`는 docstring이
+  "every release-version surface"라고 적혀 있었지만 실제로는 `VERSION`과 플러그인
+  manifest 3개만 갱신했고, `validate.py`의 version sync 검사도 같은 4개만 봤다.
+  그래서 `README.md`는 `Current release: v0.2.1`, `docs/user-guide.md`는
+  `git clone --branch v0.2.1`을 그대로 안내하고 있었다 — 버그 수정 릴리스를
+  읽는 사람을 **그 버그가 있는 릴리스**로 보내는 상태였다. 일부 포인터
+  (`user-guide` checksum·설치 경로, `maintainer-release` checksum)는 0.2.0부터
+  밀려 있었으므로 한 번의 실수가 아니라 두 릴리스에 걸쳐 누적된 것이다.
+
+  다운로드·체크아웃 가능한 실체를 가리키는 패턴만 대상으로 하고,
+  `install.sh --version 0.2.0`처럼 플래그 사용법을 보여주는 예시는 건드리지
+  않는다. `set_version.py`가 고치고 `validate.py`가 검사하며, 둘이 어긋날 수
+  없도록 패턴 정의를 한 모듈에서 공유한다.
+
+### 문서
+
 - `docs/marketplaces.md`: Claude 마켓플레이스 레지스트리가 이름 키 전역이라
   공개 source 등록이 같은 이름의 project-local 등록을 덮어쓴다는 점과, 그
   경우에도 project scope 설치물은 그대로이며 installer 재실행으로 복구된다는
