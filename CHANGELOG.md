@@ -4,6 +4,30 @@ Semantic Versioning을 따른다.
 
 ## Unreleased
 
+## 0.2.2 — 2026-08-01
+
+### 수정
+
+- **multi-repo 모드에서 sibling repo 커밋이 전부 실패하던 문제** (`payload/
+  managed/git-hooks/pre-commit`). 훅이 구조 lint를 `git rev-parse
+  --show-toplevel` 기준으로 실행했는데, sibling repo에서 커밋하면 그 값이
+  **sibling 루트**라 `.agents/guardrails/lint.py`가 없어
+  `python3: can't open file …` 로 커밋이 중단됐다. 네이티브 훅
+  (`.agents/hooks/pre-commit`)에 있던 존재 가드가 managed 포팅 때 누락된 것이
+  원인이다. lint는 `.agents/`를 소유한 워크스페이스의 속성이므로 파일이 있을
+  때만 실행하도록 되돌렸다. 시크릿 스캔은 이전에도, 지금도 모든 repo에서
+  실행된다.
+
+  네이티브 훅을 유지하는 `--adopt-compatible` 소비자에서는 드러나지 않던
+  결함이라, 순수 managed + multi-repo 첫 소비자
+  (`b2b/back-office/workspace`)에서 처음 노출됐다.
+
+  회귀 테스트: `tests/test_parity.py::RealCommitParity::
+  test_clean_commit_in_a_governed_sibling_repo_succeeds` — 수정을 되돌리면
+  실패하는 것을 실측 확인했다.
+
+### 문서
+
 - `docs/marketplaces.md`: Claude 마켓플레이스 레지스트리가 이름 키 전역이라
   공개 source 등록이 같은 이름의 project-local 등록을 덮어쓴다는 점과, 그
   경우에도 project scope 설치물은 그대로이며 installer 재실행으로 복구된다는

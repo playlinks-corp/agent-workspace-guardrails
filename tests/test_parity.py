@@ -275,6 +275,27 @@ class RealCommitParity(ParityHarness):
         self.assertEqual(blocked.returncode, 1)
         self.assertIn("possible secret", blocked.stderr)
 
+    def test_clean_commit_in_a_governed_sibling_repo_succeeds(self) -> None:
+        """A sibling has no .agents/ of its own; that must not abort its commits.
+
+        Regression: the managed pre-commit ran the structural lint against
+        `git rev-parse --show-toplevel`, which is the *sibling* root when the
+        commit happens there, so every multi-repo sibling commit died on a
+        missing lint.py.
+        """
+        self.stage("note.txt", "content\n", repo=self.sibling)
+        allowed = self.commit(
+            "Subject\n\nCo-Authored-By: Claude Opus 5[1m](Max)",
+            env={"CLAUDECODE": "1"},
+            repo=self.sibling,
+        )
+        self.assertEqual(
+            allowed.returncode,
+            0,
+            f"sibling commit was blocked: {allowed.stdout}{allowed.stderr}",
+        )
+        self.assertNotIn("lint.py", allowed.stdout + allowed.stderr)
+
 
 class MutationParity(ParityHarness):
     """Every drift the native negative suite injects, plus bundle-only ones."""
