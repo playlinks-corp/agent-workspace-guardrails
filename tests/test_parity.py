@@ -296,6 +296,42 @@ class RealCommitParity(ParityHarness):
         )
         self.assertNotIn("lint.py", allowed.stdout + allowed.stderr)
 
+    def test_codex_trailer_is_still_enforced_in_a_governed_sibling_repo(self) -> None:
+        """The Codex check must reach siblings, not be skipped there.
+
+        Regression, same root cause as the lint failure above but needing the
+        opposite fix: commit-msg resolved its helper against
+        `git rev-parse --show-toplevel`, so in a sibling it looked for
+        `.agents/guardrails/hooks/codex-commit-trailer.sh` under the *sibling*
+        and died reporting that the model could not be resolved. Guarding the
+        call would have stopped enforcing attribution in exactly the repos an
+        agent commits to, so the helper is resolved from the hook's own location
+        instead — and both halves of the check still work here.
+        """
+        rollout = self.sibling / "rollout.jsonl"
+        rollout.write_text(ROLLOUT, encoding="utf-8")
+        codex = {
+            "CODEX_THREAD_ID": "parity-sibling",
+            "CODEX_TRANSCRIPT_PATH": str(rollout),
+            "CODEX_SANDBOX": "workspace-write",
+        }
+
+        self.stage("codex.txt", "content\n", repo=self.sibling)
+        remembered = self.commit(
+            "Subject\n\nCo-Authored-By: Codex GPT-5(High)",
+            env=codex,
+            repo=self.sibling,
+        )
+        self.assertEqual(remembered.returncode, 1)
+        output = remembered.stdout + remembered.stderr
+        self.assertIn(f"Expected final line: {ACTIVE_IDENTITY}", output)
+        self.assertNotIn("could not be resolved", output)
+
+        exact = self.commit(
+            f"Subject\n\n{ACTIVE_IDENTITY}", env=codex, repo=self.sibling
+        )
+        self.assertEqual(exact.returncode, 0, exact.stdout + exact.stderr)
+
 
 class MutationParity(ParityHarness):
     """Every drift the native negative suite injects, plus bundle-only ones."""

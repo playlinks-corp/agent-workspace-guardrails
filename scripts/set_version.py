@@ -7,6 +7,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_pointers  # noqa: E402  (same directory, not an installed package)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +48,13 @@ def main() -> int:
             json.dumps(value, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+    # Prose pointers too. Leaving these behind is how 0.2.2 was published with a
+    # README still announcing v0.2.1 and an install guide still checking out the
+    # release that carried the bug being fixed.
+    docs = release_pointers.rewrite(args.version, ROOT)
     print(f"updated release surfaces to {args.version}")
+    if docs:
+        print("  release pointers rewritten in: " + ", ".join(docs))
     return 0
 
 
