@@ -11,6 +11,11 @@
 - `.codex/hooks.json`: Codex SessionStart context adapter
 - `.claude/settings.json`: Claude native plugin의 project-scope 활성화
 - `.githooks/`: commit trailer, staged-secret, structure gate
+- `CLAUDE.md`, `GEMINI.md`: `AGENTS.md`를 `@AGENTS.md`로 import하는 얇은
+  adapter. Claude Code는 `CLAUDE.md`만 읽고 `AGENTS.md`는 읽지 않으므로 import가
+  없으면 규칙이 세션에 도달하지 않는다. 없을 때 생성하고, 이전 릴리스가 쓴
+  관리 adapter는 update 때 새 내용으로 재작성하며, 프로젝트가 직접 쓴 adapter는
+  보존한다(import가 없으면 lint 경고).
 - `agent-guardrails.lock.json`: 설치 버전과 surface scope
 
 기존 `AGENTS.md`, memory, decisions, plans, handoffs는 프로젝트 소유다.
@@ -68,9 +73,9 @@ Git for Windows의 `sh.exe`를 찾아보고 없으면 경고한다. **Windows �
 항상 `main`이 아니라 검토한 SemVer tag를 받는다.
 
 ```bash
-git clone --branch v0.2.2 --depth 1 \
+git clone --branch v0.2.3 --depth 1 \
   https://github.com/playlinks-corp/agent-workspace-guardrails.git \
-  /tmp/agent-workspace-guardrails-v0.2.2
+  /tmp/agent-workspace-guardrails-v0.2.3
 ```
 
 사내 mirror 에서 받으려면 그 URL 을 쓰고 `--source` 로 provenance 를 맞춘다.
@@ -79,7 +84,7 @@ checksum release asset을 받았다면 먼저 확인한다.
 
 ```bash
 cd /tmp
-shasum -a 256 -c agent-workspace-guardrails-0.2.2.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.2.3.sha256
 ```
 
 ### 4.2 대상 프로젝트에 설치
@@ -87,7 +92,7 @@ shasum -a 256 -c agent-workspace-guardrails-0.2.2.sha256
 대상 repository root에서 실행한다.
 
 ```bash
-python3 /tmp/agent-workspace-guardrails-v0.2.2/installer/guardrails.py \
+python3 /tmp/agent-workspace-guardrails-v0.2.3/installer/guardrails.py \
   install --project .
 ```
 

@@ -1,15 +1,20 @@
 # Constraints
 
-## Workflow
+Project-specific limits that every agent honors before planning or committing.
+The shared rules (plan approval, no secrets, commit trailer) already live in
+`AGENTS.md`; record here only what is specific to this project and what hooks
+cannot enforce, each with its reason. Replace the examples below.
 
-- Use a durable plan when the user requests planning or when work spans
-  repositories, layers, phases, or a full session.
-- Save plans under `.agents/plans/`, include `## Status`, and add them to
-  `.agents/plans/INDEX.md`.
-- Do not start implementation until the user approves the plan.
-- Read this file before any commit.
+## Git and remotes
 
-## Security
+- Example: `main` is protected; push a feature branch and open a merge request.
 
-- Do not store secrets, credentials, private keys, tokens, or production-only
-  access details in tracked files.
+## Environments
+
+- Example: production is never changed from an agent session; say what is
+  allowed instead.
+
+## Conventions
+
+- Example: commit messages in English; generated files are changed through
+  their generator, never by hand.

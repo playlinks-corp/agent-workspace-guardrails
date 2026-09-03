@@ -6,34 +6,43 @@ rules outside this section remain authoritative and project-owned.
 ### Session startup
 
 1. Read this file.
-2. Read `.agents/memory/INDEX.md` and `.agents/handoffs/LATEST.md`.
+2. A startup hook injects `.agents/memory/INDEX.md` and
+   `.agents/handoffs/LATEST.md` as a `<workspace-guardrails-context>` block.
+   If you did not receive that block, read both files now.
 3. Load the memory or decision records whose index entries match the task.
-4. Read `.agents/memory/constraints.md` before plan work or any commit.
-5. Check `.agents/sessions/active/`; before shared edits, create a short active
-   note listing intended files. Delete it after durable context is promoted.
+   Decisions are accepted; do not relitigate them.
+4. Read `.agents/memory/constraints.md` before plan work or any commit; it
+   holds the project-specific limits that hooks cannot enforce.
+5. Before editing an area another session may also be editing, create a short
+   active note under `.agents/sessions/active/` listing the intended files, so
+   concurrent sessions do not collide. Delete it once durable context is
+   promoted.
 
 ### Durable workflow
 
-- `AGENTS.md` is canonical. Keep `CLAUDE.md`, `GEMINI.md`, and vendor settings
-  as thin adapters.
+- `AGENTS.md` is canonical so that every agent reads one rule set. `CLAUDE.md`
+  and `GEMINI.md` only import or point to it; never add rules to an adapter.
 - Store indexed durable facts in `.agents/memory/`, accepted decisions in
-  `.agents/decisions/`, approved work plans in `.agents/plans/`, and cross-
-  session outcomes in `.agents/handoffs/`.
-- Update `.agents/memory/INDEX.md` with every memory or decision file change.
-- Update `.agents/plans/INDEX.md` with every plan and keep its `## Status`
-  current.
-- Update `.agents/handoffs/LATEST.md` with every new handoff.
-- Use a durable plan for explicitly requested planning and work large enough to
-  span repositories, layers, phases, or a session. Do not implement until the
-  user approves it.
+  `.agents/decisions/`, approved work plans in `.agents/plans/`, and
+  cross-session outcomes in `.agents/handoffs/`. Update the matching index in
+  the same change (`memory/INDEX.md`, `plans/INDEX.md` with each plan's
+  `## Status`, `handoffs/LATEST.md`): the indexes are what the next session
+  receives.
+- Write a durable plan, and wait for the user's approval before implementing
+  it, when the user asks for a plan, when the work touches more than one
+  repository or layer, or when it includes a step that is hard to reverse
+  (infrastructure apply, data migration, deploy). Ordinary single-scope
+  changes need no plan.
+- Size plans and handoffs to what the next session needs in order to resume:
+  cover the substance, without filler sections or repeated summaries.
 
 ### Safety and collaboration
 
 - Preserve user changes and keep edits scoped to the active request.
 - Never store secrets, credentials, private keys, tokens, or production-only
   access in tracked files.
-- Mechanical hooks validate structure, scan staged content for secret patterns,
-  and enforce agent commit attribution. Do not bypass them.
+- Mechanical hooks validate structure, scan staged content for secret
+  patterns, and enforce agent commit attribution. Do not bypass them.
 
 ### Commit messages
 

@@ -18,6 +18,8 @@ import sys
 
 DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 SESSION_SOURCES = ("startup", "resume", "clear", "compact")
+# A Claude Code `@path` import line pointing at the canonical rules file.
+ADAPTER_IMPORT = re.compile(r"^@(\./)?AGENTS\.md\s*$", re.MULTILINE)
 
 
 class Report:
@@ -252,20 +254,33 @@ def check_codex_hook(project: Path, report: Report) -> None:
 
 
 def check_adapters(project: Path, report: Report) -> None:
-    """E7: adapters stay thin, so rules live in one file."""
+    """E7/W8: adapters stay thin, and the Claude one actually imports the rules.
+
+    W8 is a warning, not an error: a custom pointer file is project-owned and
+    still valid, it just leaves Claude Code without the rules unless the agent
+    follows the pointer by hand.
+    """
     claude = project / "CLAUDE.md"
     if not claude.exists():
         report.error("CLAUDE.md adapter is missing")
-    elif not claude.is_symlink() and claude.stat().st_size > 200:
+    elif not claude.is_symlink():
         size = claude.stat().st_size
-        report.error(
-            f"CLAUDE.md is a {size}B regular file — adapters must be a symlink "
-            "or <=200B pointer (drift)"
-        )
+        if size > 200:
+            report.error(
+                f"CLAUDE.md is a {size}B regular file — adapters must be a "
+                "symlink or <=200B pointer (drift)"
+            )
+        elif not ADAPTER_IMPORT.search(read(claude)):
+            report.warn(
+                "CLAUDE.md does not import AGENTS.md — Claude Code loads "
+                "CLAUDE.md only and never AGENTS.md on its own; add an "
+                "`@AGENTS.md` line or make CLAUDE.md a symlink to AGENTS.md"
+            )
     gemini = project / "GEMINI.md"
     if gemini.is_file() and gemini.stat().st_size > 500:
         report.error(
-            f"GEMINI.md grew to {gemini.stat().st_size}B — keep it a thin pointer"
+            f"GEMINI.md grew to {gemini.stat().st_size}B — keep it a thin "
+            "adapter that imports AGENTS.md"
         )
 
 

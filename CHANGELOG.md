@@ -4,6 +4,71 @@ Semantic Versioning을 따른다.
 
 ## Unreleased
 
+## 0.2.3 — 2026-09-03
+
+Claude Opus 5 / Fable 5 프롬프팅 가이드와 Claude Code 메모리 문서를 기준으로
+관리 규칙을 리뷰한 결과를 반영한다. 낡은 패턴은 없었고, 부족한 것은 규칙이
+실제로 세션에 도달하는 경로와 규칙의 이유였다.
+
+### 수정
+
+- **어댑터가 `AGENTS.md`를 import한다** (`installer/guardrails.py`
+  `install_adapters`). Claude Code는 `CLAUDE.md`만 읽고 `AGENTS.md`는 스스로
+  읽지 않는데, 0.2.x 어댑터는 "Read `AGENTS.md`" 문장만 갖고 있어 에이전트가
+  그 문장을 따를 때만 규칙이 도달했다. 새 어댑터는 `@AGENTS.md` 한 줄로
+  import하고(HTML 주석은 컨텍스트에서 제거되며, Gemini CLI도 `@./AGENTS.md`를
+  확장한다), import를 확장하지 않는 도구를 위한 fallback 문장을 남긴다.
+  `CLAUDE.md` 145 B, `GEMINI.md` 147 B로 기존 상한(200 B / 500 B) 안이다.
+
+  **레거시 관리 어댑터는 update 때 재작성**된다. 내용이 이전 릴리스의 관리
+  텍스트(`LEGACY_ADAPTERS`)와 정확히 같을 때만 — 생성기 소유 텍스트라 프로젝트
+  내용이 없으므로 안전하다. **프로젝트가 직접 쓴 어댑터는 그대로 보존**한다
+  (`compatible-existing`, 기존 크기 게이트 유지). 두 번째 install은 zero
+  diff다.
+
+- **lint 경고 W8** (`payload/managed/lint.py` `check_adapters`). `CLAUDE.md`가
+  일반 파일인데 `@AGENTS.md` / `@./AGENTS.md` 줄이 없으면 Claude Code에 규칙이
+  도달하지 않는다고 경고하고 import 또는 symlink를 권한다. symlink이거나
+  import가 있으면 조용하다. 커스텀 어댑터는 프로젝트 소유이므로 오류가 아니라
+  경고다. E7(크기 상한)은 그대로다.
+
+### 규칙 텍스트
+
+- `payload/agents-block.md`와 `rules/portable-strict.md`를 다시 썼다. 각 규칙에
+  **이유**를 붙였고(왜 `AGENTS.md`가 정본인지, 왜 인덱스를 같은 변경에서
+  갱신하는지, 왜 세션 노트를 만드는지), startup hook이 인덱스와 handoff를
+  주입한다는 사실과 받지 못했을 때의 동작을 명시했다.
+- **플랜 트리거를 구체화**했다. "span … a session"은 모호해 과도한 플랜
+  게이트를 유발했다. 이제 사용자가 플랜을 요청할 때, 작업이 둘 이상의
+  repository/layer에 걸칠 때, 되돌리기 어려운 단계(infra apply, data
+  migration, deploy)가 있을 때만 durable plan을 쓰고, 단일 범위의 일반 변경은
+  플랜이 필요 없다고 적었다.
+- **산출물 길이 보정**: 플랜과 handoff는 다음 세션이 재개하는 데 필요한 만큼만
+  쓰고 filler 섹션이나 요약 반복을 피하라고 명시했다.
+
+### 스켈레톤 (create-only — 기존 소비자의 사본은 유지된다)
+
+- `.agents/memory/constraints.md`가 공유 규칙을 반복하는 골격이 아니라,
+  프로젝트 고유 제약(브랜치·리모트, 환경, 컨벤션)을 이유와 함께 적는 템플릿이
+  됐다. 공유 규칙은 `AGENTS.md`에 이미 있으므로 훅이 강제할 수 없는 것만
+  기록한다. `memory/INDEX.md`의 해당 줄도 같은 뜻으로 바꿨다.
+
+### 문서
+
+- README, user guide, architecture, skill의 어댑터 서술을 "`AGENTS.md`를
+  import한다"로 맞췄다. 이 저장소 자체의 `CLAUDE.md`/`GEMINI.md`도 같은 형태로
+  바꿨다.
+
+### 검증
+
+- `tests/test_installer.py`에 세 케이스 추가: 새 설치의 어댑터 내용·크기·zero
+  diff, 0.2.2 관리 어댑터의 update 재작성(`managed` 기록), 커스텀 어댑터 보존
+  (`compatible-existing`) + W8 경고. 기존 테스트는 변경 없이 통과한다.
+- 릴리스 전 검증: `python3 -B -m unittest discover -s tests -v`,
+  `scripts/validate.py`, `scripts/package_release.py --check`,
+  `bash -n scripts/install.sh`, `compileall`, `claude plugin validate --strict`
+  (plugin과 marketplace root).
+
 ## 0.2.2 — 2026-08-01
 
 ### 수정

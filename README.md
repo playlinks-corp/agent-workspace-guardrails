@@ -5,7 +5,7 @@ installed into **one Git repository**, not your global config. Every rule is
 reproduced by files the project tracks and by Git hooks, so a teammate who
 clones the repo gets the same guardrails without setting anything up.
 
-Current release: `v0.2.2`
+Current release: `v0.2.3`
 
 ## Why
 
@@ -44,7 +44,7 @@ bash install.sh --project .
 powershell -ExecutionPolicy Bypass -File install.ps1 -Project .
 
 # any host with Python 3.11+ and nothing else
-python3 agent-workspace-guardrails-0.2.2.pyz install --project .
+python3 agent-workspace-guardrails-0.2.3.pyz install --project .
 ```
 
 Each script fetches the release, verifies its checksum, installs, and runs
@@ -73,7 +73,9 @@ guardrails in this repository" and it runs the installer for the project. See
 
 ## What the rules enforce
 
-- `AGENTS.md` as the single source of truth, with thin vendor adapters
+- `AGENTS.md` as the single source of truth, with thin vendor adapters that
+  import it (`CLAUDE.md` carries `@AGENTS.md`, since Claude Code loads
+  `CLAUDE.md` only)
 - index-based progressive disclosure for memory
 - approved durable plans with a status index
 - active session notes and a handoff lifecycle

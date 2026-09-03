@@ -6,7 +6,8 @@ change.
 
 ## Read before plan work or any commit
 
-- `memory/constraints.md` — planning approval, commit, and no-secrets rules.
+- `memory/constraints.md` — project-specific limits (branches, environments,
+  conventions) that hooks cannot enforce; read before plan work or any commit.
 
 ## Durable memory
 

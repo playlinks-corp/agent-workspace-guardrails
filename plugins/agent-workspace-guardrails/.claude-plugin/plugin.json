@@ -1,7 +1,7 @@
 {
   "name": "agent-workspace-guardrails",
   "displayName": "Agent Workspace Guardrails",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Install and maintain strict, project-scoped AI agent workflow guardrails.",
   "author": {
     "name": "PlayLinks",
