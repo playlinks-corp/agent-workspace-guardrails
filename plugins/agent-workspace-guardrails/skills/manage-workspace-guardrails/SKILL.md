@@ -75,7 +75,9 @@ plugin activation. Run `verify` again after every install or update.
 
 Put project-specific rules outside the managed block in `AGENTS.md`. Add durable
 facts to `.agents/memory/` and accepted decisions to `.agents/decisions/`, then
-update `.agents/memory/INDEX.md` in the same change. Keep vendor adapters thin.
+update `.agents/memory/INDEX.md` in the same change. Keep vendor adapters thin:
+`CLAUDE.md` and `GEMINI.md` import `AGENTS.md` (`@AGENTS.md`) and carry no
+rules of their own.
 
 Change portable behavior in the distribution repository, not in a consumer's
 managed copy. Validate, bump SemVer, publish the release, then update consumers

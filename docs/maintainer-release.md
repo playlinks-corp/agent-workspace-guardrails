@@ -194,7 +194,7 @@ clean tagged worktree에서 생성한다. tar.gz, `.pyz`, `install.sh`,
 ```bash
 python3 scripts/package_release.py
 cd dist
-shasum -a 256 -c agent-workspace-guardrails-0.2.2.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.2.3.sha256
 cd ..
 ```
 
@@ -224,8 +224,8 @@ release page와 다운로드 가능성을 확인한다. 이 다운로드가 404 
 ```bash
 glab release view v0.2.0
 cd /tmp/asset-check
-GITLAB_HOST=<사내 GitLab host> glab release download v0.2.2 -R <group/project>
-shasum -a 256 -c agent-workspace-guardrails-0.2.2.sha256
+GITLAB_HOST=<사내 GitLab host> glab release download v0.2.3 -R <group/project>
+shasum -a 256 -c agent-workspace-guardrails-0.2.3.sha256
 ```
 
 `GITLAB_HOST`를 빼먹지 않는다. repository 밖에서 실행하면 glab이 host를
@@ -242,7 +242,7 @@ v0.1.7에 이 명령을 제대로 실행하면 tar.gz는 404, `.sha256`은 0 바
 ```bash
 git remote add github git@github.com:playlinks-corp/agent-workspace-guardrails.git
 git push github main
-git push github v0.2.2
+git push github v0.2.3
 ```
 
 GitHub release 생성은 REST API를 쓰므로 SSH가 아니라 토큰이 필요하다
@@ -258,7 +258,7 @@ GitHub release 자산은 **인증 없이** 받을 수 있으므로 공개 설치
 
 ```bash
 curl -fsSL -o /tmp/check.tar.gz \
-  https://github.com/playlinks-corp/agent-workspace-guardrails/releases/download/v0.2.2/agent-workspace-guardrails-0.2.2.tar.gz
+  https://github.com/playlinks-corp/agent-workspace-guardrails/releases/download/v0.2.3/agent-workspace-guardrails-0.2.3.tar.gz
 ```
 
 `.gitlab-ci.yml`의 `github-release` job도 같은 script를 호출한다. 이

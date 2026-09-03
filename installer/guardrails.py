@@ -311,31 +311,58 @@ def install_policy_blocks(project: Path) -> tuple[str, str]:
     return agents_mode, ignore_mode
 
 
+# Claude Code loads CLAUDE.md and never AGENTS.md; an `@path` line imports the
+# target into context at launch, and the HTML comment is stripped from what the
+# model sees. Gemini CLI expands `@./file.md` the same way. The trailing sentence
+# is the fallback for a tool that does not expand imports.
+ADAPTER_FALLBACK = (
+    "If the line above did not expand into the AGENTS.md content, "
+    "read `AGENTS.md` now.\n"
+)
+ADAPTERS = {
+    "CLAUDE.md": (
+        "<!-- managed adapter: rules live in AGENTS.md -->\n"
+        "@AGENTS.md\n\n" + ADAPTER_FALLBACK
+    ),
+    "GEMINI.md": (
+        "<!-- managed adapter: rules live in AGENTS.md -->\n"
+        "@./AGENTS.md\n\n" + ADAPTER_FALLBACK
+    ),
+}
+ADAPTER_LIMITS = {"CLAUDE.md": 200, "GEMINI.md": 500}
+# Every adapter text an earlier release wrote. Generator-owned and free of
+# project content, so rewriting one to the current text loses nothing.
+LEGACY_ADAPTERS = (
+    "# Claude Code Adapter\n\n"
+    "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n",
+    "# Antigravity Adapter\n\n"
+    "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n",
+)
+
+
 def install_adapters(project: Path) -> dict[str, str]:
     modes: dict[str, str] = {}
-    values = {
-        "CLAUDE.md": (
-            "# Claude Code Adapter\n\n"
-            "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n"
-        ),
-        "GEMINI.md": (
-            "# Antigravity Adapter\n\n"
-            "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n"
-        ),
-    }
-    for name, content in values.items():
+    for name, content in ADAPTERS.items():
         path = project / name
-        if path.exists():
-            limit = 200 if name == "CLAUDE.md" else 500
-            if not path.is_symlink() and path.stat().st_size > limit:
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+            modes[name] = "managed"
+            continue
+        if not path.is_symlink():
+            existing = path.read_text(encoding="utf-8", errors="replace")
+            if existing == content:
+                modes[name] = "managed"
+                continue
+            if existing in LEGACY_ADAPTERS:
+                path.write_text(content, encoding="utf-8")
+                modes[name] = "managed"
+                continue
+            if path.stat().st_size > ADAPTER_LIMITS[name]:
                 raise GuardrailsError(
                     f"{name} is a full instruction copy; move canonical rules "
                     "to AGENTS.md and keep this adapter thin"
                 )
-            modes[name] = "compatible-existing"
-        else:
-            path.write_text(content, encoding="utf-8")
-            modes[name] = "managed"
+        modes[name] = "compatible-existing"
     return modes
 
 

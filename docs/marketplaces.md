@@ -5,7 +5,7 @@
 | Vendor | 자체 호스팅 마켓플레이스 | 등록 명령 | 활성 scope |
 |---|---|---|---|
 | Claude Code | 가능 (public GitHub repo) | `claude plugin marketplace add playlinks-corp/agent-workspace-guardrails` | user (기본) / project / local |
-| Codex | 가능 (`owner/repo[@ref]`) | `codex plugin marketplace add playlinks-corp/agent-workspace-guardrails --ref v0.2.2` | user only |
+| Codex | 가능 (`owner/repo[@ref]`) | `codex plugin marketplace add playlinks-corp/agent-workspace-guardrails --ref v0.2.3` | user only |
 | Antigravity | **불가** | — | user 또는 workspace |
 
 전제 조건은 세 가지다.
@@ -88,7 +88,7 @@ claude plugin marketplace remove playlinks-agent-guardrails
 ## 3. Codex
 
 ```bash
-codex plugin marketplace add playlinks-corp/agent-workspace-guardrails --ref v0.2.2
+codex plugin marketplace add playlinks-corp/agent-workspace-guardrails --ref v0.2.3
 codex plugin add agent-workspace-guardrails@playlinks-agent-guardrails
 ```
 

@@ -16,6 +16,7 @@
 | Distribution source | Consumer target | Ownership |
 |---|---|---|
 | `payload/agents-block.md` | `AGENTS.md` delimited block | managed block |
+| installer adapters | `CLAUDE.md`, `GEMINI.md` (`@AGENTS.md` import) | managed or compatible-existing |
 | `payload/skeleton/` | `.agents/memory`, plans, handoffs, templates | create-only/project |
 | `payload/managed/` | `.agents/guardrails/` | fully managed |
 | `plugins/agent-workspace-guardrails/` | `.agents/plugins/...` | fully managed |
@@ -30,6 +31,13 @@
 `managed-files.json`의 SHA-256과 다른 파일은 update 전에 drift로
 차단된다. skeleton은 최초 생성 뒤 project-owned가 되어 release
 업데이트에서 교체하지 않는다.
+
+adapter는 `AGENTS.md`를 import하는 한 줄(`@AGENTS.md`)이 본체다. Claude Code는
+`CLAUDE.md`만 읽고 `AGENTS.md`를 스스로 읽지 않으므로, "읽어라"는 문장만으로는
+규칙이 세션에 도달하지 않는다. installer는 adapter가 없으면 만들고, 내용이
+이전 릴리스의 관리 텍스트와 정확히 같으면 새 텍스트로 재작성하고(생성기
+소유라 프로젝트 내용이 없다), 그 외의 기존 파일은 크기 상한만 검사한 뒤
+`compatible-existing`으로 보존한다.
 
 ## Vendor adapter
 

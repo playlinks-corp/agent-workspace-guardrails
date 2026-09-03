@@ -638,6 +638,86 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(rejected.returncode, 2)
         self.assertIn("keep this adapter thin", rejected.stderr)
 
+    LEGACY_CLAUDE_ADAPTER = (
+        "# Claude Code Adapter\n\n"
+        "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n"
+    )
+    LEGACY_GEMINI_ADAPTER = (
+        "# Antigravity Adapter\n\n"
+        "Read `AGENTS.md`; it is the canonical project instruction entrypoint.\n"
+    )
+
+    def adapter_modes(self) -> dict[str, str]:
+        state = json.loads(
+            (
+                self.project / ".agents" / "guardrails" / "managed-files.json"
+            ).read_text(encoding="utf-8")
+        )
+        return state["adapterModes"]
+
+    def test_fresh_adapters_import_agents_md(self) -> None:
+        """Claude Code loads CLAUDE.md only; the adapter must import the rules."""
+        first = self.install()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        claude = self.project / "CLAUDE.md"
+        gemini = self.project / "GEMINI.md"
+        self.assertIn(
+            "@AGENTS.md", claude.read_text(encoding="utf-8").splitlines()
+        )
+        self.assertLessEqual(claude.stat().st_size, 200)
+        self.assertIn(
+            "@./AGENTS.md", gemini.read_text(encoding="utf-8").splitlines()
+        )
+        self.assertLessEqual(gemini.stat().st_size, 500)
+        self.assertEqual(
+            self.adapter_modes(), {"CLAUDE.md": "managed", "GEMINI.md": "managed"}
+        )
+        before = self.snapshot()
+
+        second = self.install()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(before, self.snapshot())
+        lint = self.lint()
+        self.assertEqual(lint.returncode, 0, lint.stderr)
+        self.assertNotIn("does not import AGENTS.md", lint.stderr)
+
+    def test_legacy_managed_adapter_is_rewritten_on_update(self) -> None:
+        """The 0.2.x text is generator-owned, so replacing it loses nothing."""
+        (self.project / "CLAUDE.md").write_text(
+            self.LEGACY_CLAUDE_ADAPTER, encoding="utf-8"
+        )
+        (self.project / "GEMINI.md").write_text(
+            self.LEGACY_GEMINI_ADAPTER, encoding="utf-8"
+        )
+        completed = self.install()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        claude = (self.project / "CLAUDE.md").read_text(encoding="utf-8")
+        gemini = (self.project / "GEMINI.md").read_text(encoding="utf-8")
+        self.assertNotIn("# Claude Code Adapter", claude)
+        self.assertIn("@AGENTS.md", claude.splitlines())
+        self.assertNotIn("# Antigravity Adapter", gemini)
+        self.assertIn("@./AGENTS.md", gemini.splitlines())
+        self.assertEqual(
+            self.adapter_modes(), {"CLAUDE.md": "managed", "GEMINI.md": "managed"}
+        )
+
+    def test_custom_adapter_is_preserved_and_lint_warns(self) -> None:
+        """A project-owned pointer stays, but lint says the rules will not load."""
+        custom = "# Claude Project Entry\n\nRead `AGENTS.md` first.\n"
+        (self.project / "CLAUDE.md").write_text(custom, encoding="utf-8")
+        completed = self.install()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(
+            (self.project / "CLAUDE.md").read_text(encoding="utf-8"), custom
+        )
+        self.assertEqual(self.adapter_modes()["CLAUDE.md"], "compatible-existing")
+        self.assertEqual(self.adapter_modes()["GEMINI.md"], "managed")
+
+        lint = self.lint()
+        self.assertEqual(lint.returncode, 0, lint.stderr)
+        self.assertIn("does not import AGENTS.md", lint.stderr)
+        self.assertIn("@AGENTS.md", lint.stderr)
+
     def test_uninstall_preview_is_non_mutating(self) -> None:
         completed = self.install()
         self.assertEqual(completed.returncode, 0, completed.stderr)
