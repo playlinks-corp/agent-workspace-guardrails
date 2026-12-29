@@ -636,6 +636,41 @@ class InjectionParity(ParityHarness):
         self.assertEqual(later.returncode, 0, later.stderr)
         self.assertEqual(json.loads(later.stdout), {})
 
+    def test_antigravity_command_runs_from_the_installed_plugin_folder(self) -> None:
+        """`agy plugin validate`: hook commands run in the plugin folder."""
+        plugin = self.project / ".agents" / "plugins" / PLUGIN.name
+        hooks = json.loads((plugin / "hooks.json").read_text(encoding="utf-8"))
+        entry = hooks["workspace-guardrails-context"]["PreInvocation"][0]
+        for event in (
+            {"invocationNum": 0, "workspacePaths": [str(self.project)]},
+            {"invocationNum": 0},
+        ):
+            completed = subprocess.run(
+                entry["command"],
+                shell=True,
+                cwd=plugin,
+                input=json.dumps(event),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            message = json.loads(completed.stdout)["injectSteps"][0][
+                "ephemeralMessage"
+            ]
+            self.assertIn("Rules index", message)
+            self.assertIn("Portable rules\n\n# Portable Strict", message)
+            self.assertNotIn("trigger:", message)
+
+    def test_antigravity_rule_declares_when_it_applies(self) -> None:
+        """Antigravity never applies a rule file without a trigger."""
+        rule = PLUGIN / "rules" / "portable-strict.md"
+        self.assertTrue(
+            rule.read_text(encoding="utf-8").startswith(
+                "---\ntrigger: always_on\n---\n"
+            )
+        )
+
 
 class SourceParity(unittest.TestCase):
     """Byte-level agreement with the native layer, when it is beside us."""

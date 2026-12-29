@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Portable Strict Workspace Rules
 
 - `AGENTS.md` is the canonical project instruction entrypoint, so every agent

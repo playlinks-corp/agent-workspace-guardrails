@@ -49,6 +49,11 @@ session-start 주입이 10,000자를 넘으면 Claude Code는 rules index 대신
   (`installer/guardrails.py`). Python을 실행한 적이 있는 checkout의 캐시가 함께
   복사되고 hash까지 기록됐다. 이제 `__pycache__`와 `.pyc`는 배포하지 않는다. 이전
   설치가 기록한 캐시는 update 때 drift로 보지 않고 제거한다.
+- **Antigravity에서 규칙과 hook이 적용되지 않던 문제** (`rules/portable-strict.md`,
+  `hooks.json`, `hooks/antigravity-pre-invocation.py`). 현재 `agy plugin validate`는
+  `trigger`가 없는 규칙을 오류로, plugin 폴더 기준으로 찾을 수 없는 hook 명령을
+  경고로 보고한다. 규칙에 `trigger: always_on`을 넣고 명령을 plugin 폴더 기준 상대
+  경로로 바꿨다. validator와 테스트로만 확인했고 실제 세션에서는 확인하지 않았다.
 
 ### 업데이트 후 할 일
 
