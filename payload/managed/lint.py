@@ -16,6 +16,11 @@ import subprocess
 import sys
 
 
+# The import below must not leave a __pycache__ in the consumer's tracked tree.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import record_budget  # noqa: E402  (same directory, not an installed package)
+
 DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 SESSION_SOURCES = ("startup", "resume", "clear", "compact")
 # A Claude Code `@path` import line pointing at the canonical rules file.
@@ -139,7 +144,10 @@ def check_plans(project: Path, report: Report) -> None:
 
 
 def check_latest_handoff(project: Path, report: Report) -> None:
-    """E3: LATEST points at an existing handoff from the newest day present.
+    """E3: LATEST points at the newest handoff day, or at a plan updated since.
+
+    `File:` names a handoff. `Plan:` with `Updated:` names a plan whose Status
+    carries the outcome instead; it is read only when there is no `File:`.
 
     Day granularity on purpose: same-day handoffs carry no filename-derivable
     order, and ranking them lexicographically pushes sessions into renaming
@@ -150,10 +158,39 @@ def check_latest_handoff(project: Path, report: Report) -> None:
     if not latest.is_file():
         report.error(".agents/handoffs/LATEST.md is missing")
         return
-    match = re.search(r"^File: (.+)$", read(latest), re.MULTILINE)
-    target = match.group(1).strip() if match else ""
-    if not target or not (handoffs / target).is_file():
-        report.error(f"handoffs/LATEST.md File: target {target!r} does not exist")
+    text = read(latest)
+    target = record_budget.latest_field(text, "File")
+    plan = record_budget.latest_field(text, "Plan")
+    if target:
+        if not (handoffs / target).is_file():
+            report.error(f"handoffs/LATEST.md File: target {target!r} does not exist")
+            return
+        target_day = DAY.match(target)
+        covered = target_day.group(0) if target_day else ""
+    elif plan:
+        if (
+            Path(plan).name != plan
+            or plan in record_budget.NOT_RECORDS
+            or not (project / ".agents" / "plans" / plan).is_file()
+        ):
+            report.error(
+                f"handoffs/LATEST.md Plan: target {plan!r} is not a plan in plans/"
+            )
+            return
+        target = plan
+        covered = record_budget.latest_field(text, "Updated")
+        try:
+            valid = date.fromisoformat(covered).isoformat() == covered
+        except ValueError:
+            valid = False
+        if not valid:
+            report.error(
+                "handoffs/LATEST.md names a plan, so it needs an "
+                f"`Updated: YYYY-MM-DD` line, got {covered!r}"
+            )
+            return
+    else:
+        report.error("handoffs/LATEST.md has neither a File: nor a Plan: line")
         return
     days = sorted(
         found.group(0)
@@ -162,8 +199,7 @@ def check_latest_handoff(project: Path, report: Report) -> None:
     )
     if not days:
         return
-    target_day = DAY.match(target)
-    if target_day and target_day.group(0) != days[-1]:
+    if covered and covered < days[-1]:
         newer = sorted(path.name for path in handoffs.glob(f"{days[-1]}*.md"))
         report.error(
             f"handoffs/LATEST.md points at {target} but newer handoff(s) exist "
@@ -447,6 +483,45 @@ def warn_unregistered_session_hook(project: Path, report: Report) -> None:
         )
 
 
+def report_budget(report: Report, *checks: record_budget.Check) -> None:
+    for check in checks:
+        send = report.error if check.level == record_budget.ERROR else report.warn
+        for message in check.messages:
+            send(message)
+
+
+def check_session_injection(project: Path, report: Report) -> None:
+    """E10/W9/W10: what the managed hook injects fits what an agent accepts.
+
+    Over its limit Claude Code hands the session a short preview instead of the
+    rules index and says nothing, so E10 blocks. W9 is the early warning, and
+    W10 only estimates the Codex token limit. A project-owned session hook
+    silences the managed one, and with it these checks.
+    """
+    context = record_budget.session_injection(project)
+    report_budget(report, *record_budget.injection_checks(context))
+
+
+def warn_archivable_records(project: Path, report: Report) -> None:
+    """W11: old closed plans and handoffs pile up until someone moves them."""
+    report_budget(report, record_budget.archivable_check(project))
+
+
+def warn_plans_index_size(project: Path, report: Report) -> None:
+    """W12: a session reads the plans index whole to find one plan."""
+    report_budget(report, record_budget.plans_index_check(project))
+
+
+def warn_dangling_paths(project: Path, report: Report) -> None:
+    """W13: a record that names a missing file sends the reader nowhere."""
+    report_budget(report, record_budget.dangling_check(project))
+
+
+def warn_idle_plans(project: Path, report: Report) -> None:
+    """W14: a plan nobody touches is waiting on someone, or finished."""
+    report_budget(report, record_budget.idle_plans_check(project))
+
+
 CHECKS = (
     check_memory_index,
     check_plans,
@@ -462,6 +537,11 @@ CHECKS = (
     warn_archive_candidates,
     warn_sibling_docs,
     warn_unregistered_session_hook,
+    check_session_injection,
+    warn_archivable_records,
+    warn_plans_index_size,
+    warn_dangling_paths,
+    warn_idle_plans,
 )
 
 

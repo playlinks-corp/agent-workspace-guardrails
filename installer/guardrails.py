@@ -81,10 +81,19 @@ def git_root(project: str) -> Path:
     return root
 
 
+def is_bytecode(relative: Path) -> bool:
+    return "__pycache__" in relative.parts or relative.suffix == ".pyc"
+
+
 def iter_files(root: Path) -> Iterable[Path]:
+    """Every file to distribute, without the caches a checkout may hold."""
     if not root.is_dir():
         return []
-    return (path for path in sorted(root.rglob("*")) if path.is_file())
+    return (
+        path
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and not is_bytecode(path.relative_to(root))
+    )
 
 
 def relative_files(root: Path, prefix: Path) -> dict[str, Path]:
@@ -108,6 +117,9 @@ def previous_state(project: Path) -> dict:
 
 def verify_previous_hashes(project: Path, state: dict) -> None:
     for relative, expected in state.get("files", {}).items():
+        # Earlier releases recorded caches, which any Python run may replace.
+        if is_bytecode(Path(relative)):
+            continue
         path = project / relative
         if not path.is_file():
             raise GuardrailsError(
@@ -219,6 +231,7 @@ def copy_managed_files(
         ".agents/guardrails/hooks/list-repos.sh",
         ".agents/guardrails/hooks/session-start.py",
         ".agents/guardrails/lint.py",
+        ".agents/guardrails/maintain.py",
         ".agents/guardrails/tests/commit-trailer.py",
         ".githooks/commit-msg",
         ".githooks/pre-commit",

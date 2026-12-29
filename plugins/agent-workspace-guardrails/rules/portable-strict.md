@@ -18,8 +18,10 @@
   durable results to memory, decisions, or a handoff, then delete the note.
 - Update `.agents/memory/INDEX.md` with every memory or decision file change
   and `.agents/handoffs/LATEST.md` with every new handoff: the indexes are what
-  the next session receives. Size plans and handoffs to what the next session
-  needs, without filler.
+  the next session receives. When a plan's `## Status` already carries the
+  outcome, write no handoff; point `LATEST.md` at that plan with
+  `Plan: <name>.md` and `Updated: YYYY-MM-DD` lines in place of `File:`. Size
+  plans and handoffs to what the next session needs, without filler.
 - Preserve user changes, keep edits scoped, and never store credentials,
   private keys, tokens, or production secrets in tracked files.
 - Let mechanical hooks enforce staged-secret scanning, structural lint, and the

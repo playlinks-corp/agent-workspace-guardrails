@@ -35,6 +35,9 @@ rules outside this section remain authoritative and project-owned.
   changes need no plan.
 - Size plans and handoffs to what the next session needs in order to resume:
   cover the substance, without filler sections or repeated summaries.
+- When a plan's `## Status` already carries the outcome of a session, write no
+  handoff; point `handoffs/LATEST.md` at that plan with `Plan: <name>.md` and
+  `Updated: YYYY-MM-DD` lines in place of `File:`.
 
 ### Safety and collaboration
 

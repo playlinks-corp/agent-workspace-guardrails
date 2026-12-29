@@ -3,6 +3,10 @@
 
 Stays silent when the project keeps its own `.agents/hooks/session-start.sh`,
 so an adopted project injects the rules index exactly once per session.
+
+A new session that finds the records over budget, and a compacted one, get up to
+two more lines from `record_budget.py`. That part is bounded in time and may fail
+in any way: the session then gets the same context without them.
 """
 
 from __future__ import annotations
@@ -11,6 +15,65 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+import threading
+from typing import Callable
+
+
+# The hook is registered with a 10 second timeout, and running into it would
+# cost the session its rules index.
+STDIN_SECONDS = 1
+NOTICE_SECONDS = 4
+
+
+def bounded(work: Callable[[], str], seconds: float, fallback: str) -> str:
+    """Return work(), or the fallback when it fails or takes too long."""
+    results: list[str] = []
+
+    def attempt() -> None:
+        try:
+            results.append(work())
+        except BaseException:  # even a SystemExit from the imported module
+            pass
+
+    thread = threading.Thread(target=attempt, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    return results[0] if results else fallback
+
+
+def read_source() -> str:
+    """Read `source` from the hook event on stdin.
+
+    Stops at the first complete JSON value, in case the caller leaves stdin
+    open. os.read, because a thread still blocked in sys.stdin would hold its
+    lock and abort the interpreter at exit.
+    """
+    received = b""
+    while chunk := os.read(0, 65536):
+        received += chunk
+        try:
+            event = json.loads(received)
+        except ValueError:
+            continue
+        source = event.get("source")
+        return source if source and isinstance(source, str) else "startup"
+    return "startup"
+
+
+def session_source() -> str:
+    if sys.stdin is None or sys.stdin.isatty():
+        return "startup"
+    return bounded(read_source, STDIN_SECONDS, "startup")
+
+
+def budget_notice(root: Path, context: str, source: str) -> str:
+    # The import must not leave a __pycache__ in the consumer's tracked tree.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import record_budget
+
+    return record_budget.session_notice(root, context, source)
 
 
 def root_dir() -> Path:
@@ -76,6 +139,7 @@ def unprotected_warning(root: Path) -> str:
 
 
 def main() -> int:
+    source = session_source()
     root = root_dir()
     if (root / ".agents" / "hooks" / "session-start.sh").is_file():
         print("{}")
@@ -106,14 +170,17 @@ def main() -> int:
         + "- "
         + latest.replace("\n", "\n  ")
         + unprotected_warning(root)
-        + "\n</workspace-guardrails-context>"
+    )
+    closing = "\n</workspace-guardrails-context>"
+    notice = bounded(
+        lambda: budget_notice(root, context + closing, source), NOTICE_SECONDS, ""
     )
     print(
         json.dumps(
             {
                 "hookSpecificOutput": {
                     "hookEventName": "SessionStart",
-                    "additionalContext": context,
+                    "additionalContext": context + notice + closing,
                 }
             },
             ensure_ascii=False,

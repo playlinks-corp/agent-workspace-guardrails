@@ -4,6 +4,73 @@ Semantic Versioning을 따른다.
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-29
+
+`.agents/` 기록은 쓰게 하는 규칙만 있고 줄이는 장치가 없어 계속 늘어난다. 특히
+session-start 주입이 10,000자를 넘으면 Claude Code는 rules index 대신 짧은
+미리보기만 전달하는데, 이를 알려 주는 검사가 없었다. 이 릴리스는 기록에 예산을
+두고, 넘으면 알리고, 기계적인 정리를 명령 하나로 만든다.
+
+### 추가
+
+- **기록 예산 검사** (`payload/managed/record_budget.py`, `lint.py`). 주입 길이가
+  9,400자를 넘으면 오류(E10)로 commit을 막는다. Claude Code 한도 10,000자에서
+  알림용 여유분 600자를 뺀 값이다. 나머지는 경고다: 주입 길이 7,400자 초과(W9),
+  주입 토큰 추정 4,800 초과(W10), 30일 넘은 닫힌 플랜과 handoff 합계 10개
+  이상(W11), `plans/INDEX.md` 10,000자 초과(W12), 없는 파일을 가리키는 기록
+  경로(W13), 30일 넘게 commit이 없는 진행 중 플랜(W14).
+- **`maintain.py`** (`.agents/guardrails/maintain.py`). `--check`는 측정값을 표로
+  출력하고, `--apply`는 오래된 닫힌 플랜과 handoff를 `archive/`로 옮기고 색인 행과
+  경로를 고친 뒤 lint를 실행한다. 지우거나 문장을 고치거나 commit하지 않으며,
+  15분 안에 바뀐 파일은 건너뛴다.
+- **세션 시작 알림** (`payload/managed/hooks/session-start.py`). `startup`과
+  `clear`에서 예산을 넘었을 때만 두 줄, `compact` 뒤에는 앞서 읽은 규칙과 플랜을
+  다시 읽으라는 한 줄을 붙인다. 그 밖의 출력은 0.2.3과 같다. hook은 파일을 옮기지
+  않으며 hook 정의도 바꾸지 않았다. Antigravity는 자체 hook을 쓰므로 알림을 받지
+  않는다.
+- skill에 "Records maintenance" 절을 추가했다. 판단이 필요한 정리의 순서와 기존
+  프로젝트의 설정 방법을 담는다.
+
+### 변경
+
+- **`handoffs/LATEST.md`가 플랜을 가리킬 수 있다** (lint E3, `agents-block.md`,
+  `rules/portable-strict.md`). 플랜의 `## Status`가 이미 결과를 담고 있으면
+  handoff를 쓰지 않고 `Plan: <이름>.md`와 `Updated: YYYY-MM-DD`를 적는다. 기존
+  `File:` 형식은 그대로 유효하고, 둘 다 있으면 `File:`을 읽는다.
+
+### 스켈레톤 (create-only — 기존 소비자의 사본은 유지된다)
+
+- `plans/INDEX.md`가 진행 중과 닫힘 두 섹션으로 나뉘고 섹션마다 표지를 갖는다.
+  `plans/README.md`, `handoffs/README.md`, `memory/INDEX.md`의 설명도 맞췄다.
+
+### 수정
+
+- **checkout에서 설치하면 `__pycache__` 파일까지 managed 파일로 설치되던 문제**
+  (`installer/guardrails.py`). Python을 실행한 적이 있는 checkout의 캐시가 함께
+  복사되고 hash까지 기록됐다. 이제 `__pycache__`와 `.pyc`는 배포하지 않는다. 이전
+  설치가 기록한 캐시는 update 때 drift로 보지 않고 제거한다.
+
+### 업데이트 후 할 일
+
+1. 평소와 같은 옵션으로 `update`를 실행하고 `verify`로 확인한다.
+2. 기존 `plans/INDEX.md`에 표지 두 줄을 넣는다. 표 하나에 상태 열을 둔 색인은
+   진행 중과 닫힘 섹션으로 먼저 나눈다(사용자 가이드 8.5). 표지가 없으면 플랜은
+   보관되지 않고 W12와 W14를 건너뛴다.
+3. `python3 .agents/guardrails/maintain.py --check`로 현재 값을 본다. **주입이
+   9,400자를 넘는 프로젝트는 업데이트 직후부터 commit이 막히므로**
+   `memory/INDEX.md`나 `handoffs/LATEST.md`를 먼저 줄인다.
+4. 색인을 고친 지 15분이 지난 뒤 `--apply`를 실행하고, 이동(staged)과 경로
+   수정(unstaged)을 함께 검토해 commit한다.
+5. Codex에서는 `/hooks`에서 hook이 여전히 신뢰 상태인지 확인한다. 정의는 그대로지만
+   script 내용만 바뀔 때의 동작은 확인하지 못했다.
+
+### 검증
+
+- `tests/test_record_budget.py`와 `tests/test_session_start.py`를 추가했다. 기준값,
+  `--apply`의 이동과 경로 수정과 재실행, `source`별 hook 출력, 0.2.3 hook과의 출력
+  비교를 확인한다. `tests/test_installer.py`에는 캐시 제외와 기존 캐시 제거 케이스를
+  더했다.
+
 ## 0.2.3 — 2026-09-03
 
 Claude Opus 5 / Fable 5 프롬프팅 가이드와 Claude Code 메모리 문서를 기준으로
