@@ -9,6 +9,9 @@ import tempfile
 import unittest
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation  # noqa: E402, F401  (no network, no real user cache)
+
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGER = REPO / "scripts" / "package_release.py"

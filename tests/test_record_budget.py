@@ -19,6 +19,9 @@ import tempfile
 import time
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isolation  # noqa: E402, F401  (no network, no real user cache)
+
 
 REPO = Path(__file__).resolve().parents[1]
 INSTALLER = REPO / "installer" / "guardrails.py"

@@ -74,9 +74,9 @@ Git for Windows의 `sh.exe`를 찾아보고 없으면 경고한다. **Windows �
 항상 `main`이 아니라 검토한 SemVer tag를 받는다.
 
 ```bash
-git clone --branch v0.3.0 --depth 1 \
+git clone --branch v0.3.1 --depth 1 \
   https://github.com/playlinks-corp/agent-workspace-guardrails.git \
-  /tmp/agent-workspace-guardrails-v0.3.0
+  /tmp/agent-workspace-guardrails-v0.3.1
 ```
 
 사내 mirror 에서 받으려면 그 URL 을 쓰고 `--source` 로 provenance 를 맞춘다.
@@ -85,7 +85,7 @@ checksum release asset을 받았다면 먼저 확인한다.
 
 ```bash
 cd /tmp
-shasum -a 256 -c agent-workspace-guardrails-0.3.0.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.3.1.sha256
 ```
 
 ### 4.2 대상 프로젝트에 설치
@@ -93,7 +93,7 @@ shasum -a 256 -c agent-workspace-guardrails-0.3.0.sha256
 대상 repository root에서 실행한다.
 
 ```bash
-python3 /tmp/agent-workspace-guardrails-v0.3.0/installer/guardrails.py \
+python3 /tmp/agent-workspace-guardrails-v0.3.1/installer/guardrails.py \
   install --project .
 ```
 
@@ -276,6 +276,7 @@ compact 뒤의 한 줄은 다음과 같다.
 - This session was compacted: rule files and plan sections read earlier are no longer in context. Re-read .agents/memory/constraints.md before plan work or a commit, and the ## Status of the plan you are continuing.
 ```
 
+- `startup`과 `clear`에는 예산과 별개로 새 버전 알림 한 줄이 더 붙을 수 있다(9.1).
 - hook은 알리기만 하고 파일을 옮기지 않는다. 토큰 추정, 없는 경로, 멈춘 플랜은
   lint만 알린다.
 - 주입이 이미 10,000자를 넘었다면 Claude Code는 전문 대신 파일 경로와 앞부분
@@ -387,6 +388,97 @@ python3 .agents/guardrails/bin/guardrails verify --project .
 업데이트는 lock version이 바뀌고 diff가 생긴다. review와 project
 commit 없이는 다른 사용자의 clone에 적용되지 않는다.
 
+### 9.1 새 버전 알림
+
+0.3.1부터 번들은 고정된 버전보다 새 버전이 있으면 세 곳에서 알린다. 어느 것도
+작업을 막지 않으며, 업데이트는 항상 사람이나 agent가 직접 실행한다.
+
+| 위치 | 형태 |
+|---|---|
+| 세션 시작(`source`가 `startup`, `clear`) | 주입 끝에 한 줄 |
+| lint(commit 때 `pre-commit`이 실행) | 경고 W15 |
+| `maintain.py --check` | `guardrails version` 행 |
+
+```text
+- Guardrails 0.4.0 is available; this project pins 0.3.1. Review its CHANGELOG entry and update when it fits this repository, or record skipVersion in agent-guardrails.lock.json to dismiss it. Leave it while another session's uncommitted records are in the tree.
+```
+
+이 줄을 받은 agent는 CHANGELOG를 읽고 이 repository에 맞으면 업데이트한다. 다른
+세션의 커밋되지 않은 기록이 작업 트리에 있으면 그대로 두고, 이 버전을 쓰지 않기로
+했다면 `skipVersion`(9.3)을 적는다. 자세한 순서는 `manage-workspace-guardrails`
+skill의 "Reviewing a newer version"에 있다.
+
+### 9.2 새 버전을 아는 방법
+
+다음 둘 중 높은 쪽을 최신으로 본다.
+
+- 이 기기의 installer가 설치한 가장 높은 버전. install이나 update의 마지막
+  `verify`가 통과했을 때만 올라간다.
+- lock `source`의 가장 높은 `vX.Y.Z` tag.
+
+`source`는 `https://` 주소일 때만 조회한다. 세션 시작 hook이 별도 프로세스를 띄우고
+기다리지 않으므로, 조회 결과는 다음 세션부터 보일 수 있다. 조회에 성공하면 24시간
+동안 다시 조회하지 않고, 실패하면 1시간 뒤부터 다시 시도한다. SSH 주소는 하드웨어
+키 터치를 요구할 수 있어 접속하지 않는다. 그런 프로젝트는 같은 기기에 설치된
+버전으로만 새 버전을 안다.
+
+기다리지 않고 바로 조회하려면 다음을 실행한다.
+
+```bash
+python3 .agents/guardrails/bin/guardrails verify --latest --project .
+```
+
+조회 결과를 출력하고 평소의 `verify`도 실행한다. 종료 코드 1은 `verify` 오류를
+뜻한다. 새 버전이 있거나 조회에 실패한 것은 종료 코드에 영향을 주지 않는다.
+
+조회 결과와 설치 기록은 사용자 캐시 폴더의 파일 하나에 두며 프로젝트 안에는 만들지
+않는다. 위치는 `$XDG_CACHE_HOME/agent-workspace-guardrails/versions.json`(기본
+`~/.cache/…`)이고 Windows에서는 `%LOCALAPPDATA%` 아래다. 지워도 안전하다. 세션 hook이
+쓰는 위치는 hook을 실행하는 프로세스의 환경을 따르므로 셸에서 쓰는 위치와 다를 수
+있다(9.4).
+
+### 9.3 알림 끄기
+
+특정 버전을 건너뛰려면 `agent-guardrails.lock.json`에 직접 적는다. 추적 파일이므로
+commit하면 팀 전체에 적용된다.
+
+```json
+"skipVersion": "0.4.0"
+```
+
+- 그 버전까지의 모든 알림이 꺼지고, 더 높은 버전이 나오면 다시 알린다.
+- 앞의 `v`는 있어도 되고 없어도 된다. `X.Y.Z` 형식이 아닌 값은 무시한다.
+- update는 이 값이 설치한 버전보다 높을 때만 남긴다.
+
+기능 전체를 끄려면 환경변수 `AGENT_GUARDRAILS_NO_UPDATE_CHECK`를 비어 있지 않고
+`0`도 아닌 값으로 둔다. `CI`가 비어 있지 않아도 꺼진다. 이때는 조회, 세션 알림,
+W15가 모두 없고 installer도 설치한 버전을 기록하지 않는다. `--check`의 행은 확인하지
+않았다고 표시한다.
+
+환경변수는 그 값을 가진 프로세스에만 적용된다. hook을 백그라운드 프로세스에서
+실행하는 호스트(9.4)에서는 다음과 같다.
+
+- 명령 하나에만 변수를 주거나 나중에 `export`하면 그 셸의 W15와 `--check` 행만
+  꺼진다. 세션 알림과 hook이 시작하는 조회는 그대로다.
+- 모두 끄려면 호스트의 백그라운드 프로세스를 종료하고 변수를 설정한 환경에서 다시
+  시작한다.
+- `skipVersion`은 파일에 있으므로 어디서나 적용된다. 다만 알림만 끄며 하루 한 번의
+  조회는 계속한다.
+
+### 9.4 알림이 보이지 않는 경우
+
+- 예산 알림(8.2)과 새 버전 줄은 여유분 600자를 함께 쓴다. 예산 알림을 넣고 남은
+  자리가 부족하면 새 버전 줄은 통째로 빠진다. W15와 `--check`에는 그대로 나온다.
+- 프로젝트가 자체 `.agents/hooks/session-start.sh`를 쓰면 세션 알림이 없고 조회도
+  시작되지 않는다. 이때 W15와 `--check`는 이 기기에서 한 설치, `verify --latest`,
+  또는 `source`가 같은 다른 프로젝트의 조회로만 새 버전을 안다.
+- Antigravity hook은 이 알림을 내지 않고 조회도 시작하지 않는다.
+- 세션이 끝나도 남는 백그라운드 프로세스에서 hook을 실행하는 호스트가 있다(Codex CLI
+  0.180.0에서 확인). 이때 hook은 지금 실행한 명령의 환경이 아니라 그 프로세스가
+  시작될 때의 환경을 받는다. 그래서 셸에서 `XDG_CACHE_HOME`을 바꿨다면 hook은 다른
+  캐시 폴더(보통 기본 위치)를 쓴다. hook은 installer가 기록한 버전을 보지 못하고,
+  lint는 hook의 조회 결과를 보지 못한다. 끄는 환경변수도 같은 제한을 받는다(9.3).
+
 ## 10. 제거 전 영향 확인
 
 자동 삭제 대신 non-mutating preview를 제공한다.
@@ -398,7 +490,8 @@ python3 .agents/guardrails/bin/guardrails \
 
 출력에는 제거할 managed 파일, merge해야 할 block/settings, native
 plugin cleanup 명령이 표시된다. 실제 제거는 diff를 review할 수 있는
-별도 변경으로 수행한다.
+별도 변경으로 수행한다. 프로젝트 밖에 있는 버전 캐시(9.2)는 표시되지 않으며,
+필요하면 직접 지운다.
 
 ## 11. 문제 해결
 

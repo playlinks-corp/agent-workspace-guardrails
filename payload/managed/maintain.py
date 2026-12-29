@@ -26,6 +26,7 @@ from urllib.parse import quote
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record_budget  # noqa: E402  (same directory, not an installed package)
+import version_notice  # noqa: E402
 
 RECENT_SECONDS = 15 * 60
 RECENT = "changed less than 15 minutes ago"
@@ -356,7 +357,9 @@ def main() -> int:
         print(f"guardrails-maintain: no .agents/ in {project}", file=sys.stderr)
         return 2
     if not args.apply:
-        print_table(record_budget.measure(project))
+        print_table(
+            [*record_budget.measure(project), version_notice.version_check(project)]
+        )
         return 0
     print_outcome(project, apply(project))
     sys.stdout.flush()

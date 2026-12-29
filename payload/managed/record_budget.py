@@ -23,8 +23,9 @@ from urllib.parse import unquote
 INJECTION_WARN_CHARS = 8000
 # Claude Code replaces a longer hook output with a short preview of it.
 INJECTION_MAX_CHARS = 10000
-# The most the session-start hook may append to that output. The length checks
-# add it to what they measure, so a notice never pushes a session over.
+# The most the session-start hook may append to that output, the version notice
+# included. The length checks add it to what they measure, so a notice never
+# pushes a session over.
 NOTICE_RESERVE_CHARS = 600
 # The Codex adapter registers its hook with additionalContextLimit 6000; the
 # token count is an estimate, so it warns early and never blocks.

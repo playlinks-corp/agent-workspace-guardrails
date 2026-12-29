@@ -5,7 +5,7 @@ installed into **one Git repository**, not your global config. Every rule is
 reproduced by files the project tracks and by Git hooks, so a teammate who
 clones the repo gets the same guardrails without setting anything up.
 
-Current release: `v0.3.0`
+Current release: `v0.3.1`
 
 ## Why
 
@@ -44,7 +44,7 @@ bash install.sh --project .
 powershell -ExecutionPolicy Bypass -File install.ps1 -Project .
 
 # any host with Python 3.11+ and nothing else
-python3 agent-workspace-guardrails-0.3.0.pyz install --project .
+python3 agent-workspace-guardrails-0.3.1.pyz install --project .
 ```
 
 Each script fetches the release, verifies its checksum, installs, and runs
@@ -58,6 +58,13 @@ Verify at any time:
 ```bash
 python3 .agents/guardrails/bin/guardrails verify --project .
 ```
+
+From 0.3.1 on, an installed project says when a newer version exists: one line
+at session start, a lint warning, and a row in `maintain.py --check`. It never
+updates itself. To know, a background `git ls-remote` reads the tags of the
+lock's `https://` source about once a day;
+`AGENT_GUARDRAILS_NO_UPDATE_CHECK=1` turns the whole feature off. See section 9
+of the [user guide](docs/user-guide.md).
 
 ## Use it as a plugin marketplace
 

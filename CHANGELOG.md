@@ -4,6 +4,52 @@ Semantic Versioning을 따른다.
 
 ## Unreleased
 
+## 0.3.1 — 2026-12-29
+
+번들에는 새 버전이 나왔다고 알려 주는 장치가 없었다. hook, lint, `verify`는 lock과
+설치된 파일이 일치하는지만 보므로, 누가 말해 주지 않으면 프로젝트는 이전 버전에
+머문다. 이 릴리스는 새 버전이 있음을 알리고, 올릴지는 그 프로젝트에서 판단하게
+한다.
+
+### 추가
+
+- **새 버전 알림** (`payload/managed/version_notice.py`). 이 기기의 installer가
+  설치한 가장 높은 버전과 lock `source`의 최신 `vX.Y.Z` tag 중 높은 쪽이 고정된
+  버전보다 높으면 세 곳에서 알린다: 세션 시작(`startup`, `clear`)의 한 줄, lint
+  경고 W15, `maintain.py --check`의 한 행. 아무것도 막지 않고 스스로 업데이트하지
+  않는다.
+- **`source` 조회**. `https://` 주소만, 하루 한 번, hook이 기다리지 않는 별도
+  프로세스가 `git ls-remote`로 조회한다. 그래서 알림은 한 세션 늦을 수 있다. SSH
+  주소에는 접속하지 않는다.
+- **`guardrails verify --latest`**. 그 자리에서 조회한 뒤 평소의 `verify`를 실행한다.
+  종료 코드 1은 `verify` 오류이며 버전이 뒤처졌다는 뜻이 아니다.
+- **끄는 방법**. lock에 `skipVersion`을 적으면 그 버전까지 조용하고,
+  `AGENT_GUARDRAILS_NO_UPDATE_CHECK`나 `CI` 환경변수를 설정하면 기능 전체가 꺼진다.
+- skill에 "Reviewing a newer version" 절을 추가했다. 사용법과 제한은 사용자 가이드
+  9.1~9.4에 있다.
+
+### 바뀌지 않은 것
+
+- 알릴 새 버전이 없으면 hook 출력은 0.3.0과 같다. 예산 기준과 알림 여유분 600자도
+  그대로이며, 예산 알림과 함께 넣을 자리가 없으면 새 버전 줄을 뺀다.
+- hook 정의와 Antigravity hook은 바꾸지 않았다. Antigravity 세션은 이 알림을 받지
+  않는다.
+
+### 업데이트 후 할 일
+
+- 평소와 같은 옵션으로 `update`를 실행하고 `verify`로 확인한다. 추가 설정은 없다.
+- 0.3.0 이하에는 이 기능이 없으므로 이번 업데이트는 직접 해야 한다.
+
+### 검증
+
+- `tests/test_version_notice.py`를 추가했다. 캐시 상태별 알림, 조회 실패, SSH 주소,
+  끄는 방법, 0.3.0 hook과의 출력 비교, hook이 조회를 기다리지 않는 것을 확인한다.
+- Windows에서는 실행하지 않았다. 별도 프로세스의 조회와 콘솔 창 숨김은 확인되지
+  않은 상태다.
+- Codex CLI 0.180.0은 hook을 백그라운드 프로세스에서 실행하므로, `codex` 명령에 준
+  환경변수(끄는 변수, `XDG_CACHE_HOME`)가 hook에 전달되지 않는다. `skipVersion`은
+  적용된다(사용자 가이드 9.3, 9.4).
+
 ## 0.3.0 — 2026-12-29
 
 `.agents/` 기록은 쓰게 하는 규칙만 있고 줄이는 장치가 없어 계속 늘어난다. 특히

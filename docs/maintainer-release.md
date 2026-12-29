@@ -48,6 +48,12 @@ pattern 8종, native negative suite의 모든 drift를 재현한다.
 Windows는 로컬에 PowerShell host가 없어 `install.ps1`이 정적 검사만
 통과한 상태다(`scripts/validate.py`가 파라미터·LF·checksum·bash probe를
 검사). 실기 검증은 아직 미완이며 release note에 그대로 남긴다.
+Windows에서 사람이 확인할 항목:
+
+- `install.ps1`의 설치와 `verify`, Git for Windows의 bash로 실행되는 Git hooks
+- 세션 시작 뒤 별도 프로세스의 버전 조회가 끝나
+  `%LOCALAPPDATA%\agent-workspace-guardrails\versions.json`에 결과가 남는지,
+  그동안 콘솔 창이 보이지 않는지
 
 creator와 native validator:
 
@@ -101,11 +107,23 @@ git diff
 lock, managed payload, vendor workspace plugin/skill만 배포 버전에 맞춰진
 다.
 
+발행 전 버전을 설치해도 이 기기에서 설치된 가장 높은 버전으로 기록된다. 그러면 같은
+기기에서 0.3.1 이상을 쓰는 다른 프로젝트가 `source`에서 아직 받을 수 없는 버전을
+안내받는다. 이를 원하지 않으면 위 `update`를
+`AGENT_GUARDRAILS_NO_UPDATE_CHECK=1`과 함께 실행한다. 이미 기록됐다면 캐시
+파일(사용자 가이드 9.2)을 지운다.
+
 새 session에서 세 agent를 smoke test한다.
 
 - Claude: project plugin enabled, index context 수신
 - Codex: project skill 발견, SessionStart review 후 context 수신
 - Antigravity: workspace plugin 발견, 첫 PreInvocation context 수신
+
+Codex hook은 대화형 UI에서 hook review를 마친 뒤 확인한다. `codex exec`는 hook을
+실행하지 않는다. 임시 프로젝트에서 별도 캐시로 시험할 때는 그 프로젝트의 hook
+명령을 감싸 hook이 `XDG_CACHE_HOME`을 직접 설정하게 한다. `codex` 명령에 준 변수는
+hook에 전달되지 않을 수 있어(사용자 가이드 9.4), 감싸지 않으면 시험이 실제 사용자
+캐시에 쓴다.
 
 multi-repository workspace라면 모드를 명시하고, 의도적으로 하나를 깨서
 검사가 실제로 막는지 확인한 뒤 복구한다.
@@ -194,7 +212,7 @@ clean tagged worktree에서 생성한다. tar.gz, `.pyz`, `install.sh`,
 ```bash
 python3 scripts/package_release.py
 cd dist
-shasum -a 256 -c agent-workspace-guardrails-0.3.0.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.3.1.sha256
 cd ..
 ```
 
@@ -224,8 +242,8 @@ release page와 다운로드 가능성을 확인한다. 이 다운로드가 404 
 ```bash
 glab release view v0.2.0
 cd /tmp/asset-check
-GITLAB_HOST=<사내 GitLab host> glab release download v0.3.0 -R <group/project>
-shasum -a 256 -c agent-workspace-guardrails-0.3.0.sha256
+GITLAB_HOST=<사내 GitLab host> glab release download v0.3.1 -R <group/project>
+shasum -a 256 -c agent-workspace-guardrails-0.3.1.sha256
 ```
 
 `GITLAB_HOST`를 빼먹지 않는다. repository 밖에서 실행하면 glab이 host를
@@ -242,7 +260,7 @@ v0.1.7에 이 명령을 제대로 실행하면 tar.gz는 404, `.sha256`은 0 바
 ```bash
 git remote add github git@github.com:playlinks-corp/agent-workspace-guardrails.git
 git push github main
-git push github v0.3.0
+git push github v0.3.1
 ```
 
 GitHub release 생성은 REST API를 쓰므로 SSH가 아니라 토큰이 필요하다
@@ -258,13 +276,17 @@ GitHub release 자산은 **인증 없이** 받을 수 있으므로 공개 설치
 
 ```bash
 curl -fsSL -o /tmp/check.tar.gz \
-  https://github.com/playlinks-corp/agent-workspace-guardrails/releases/download/v0.3.0/agent-workspace-guardrails-0.3.0.tar.gz
+  https://github.com/playlinks-corp/agent-workspace-guardrails/releases/download/v0.3.1/agent-workspace-guardrails-0.3.1.tar.gz
 ```
 
 `.gitlab-ci.yml`의 `github-release` job도 같은 script를 호출한다. 이
 프로젝트 러너 사정으로 실행되지 않으므로(§6) 로컬 실행이 정본이다.
 
 ## 7. Consumer 업데이트와 완료 기록
+
+lock의 `source`가 https인 0.3.1 이상 consumer는 그 저장소에 tag가 올라가면 따로
+알리지 않아도 하루 안에 새 버전 알림을 본다(조건은 사용자 가이드 9.2와 9.4).
+0.3.1 미만에는 이 기능이 없으므로 한 번은 직접 update해야 한다.
 
 대표 consumer에서 새 tag로 `update`하고 zero-diff 재실행까지 확인한다.
 상위 workspace의 durable plan을 Done으로 바꾸고 handoff와
@@ -279,3 +301,5 @@ release asset이나 tag를 덮어쓰지 않는다. 문제를 수정한 새 PATCH
 version을 배포한다. consumer rollback은 이전 tag checkout에서
 `update`를 실행해 lock과 managed files를 함께 되돌리는 방식으로
 검증한다. project-owned memory/plans/handoffs는 rollback 대상이 아니다.
+rollback한 consumer에는 되돌린 버전이 새 버전으로 다시 안내되므로, 그 버전을 lock의
+`skipVersion`에 적는다.
