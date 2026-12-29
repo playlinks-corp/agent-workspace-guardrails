@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from types import ModuleType
 from typing import Iterable
 
 
@@ -31,6 +33,21 @@ SOURCE_ROOT = Path(__file__).resolve().parents[1]
 
 class GuardrailsError(RuntimeError):
     """User-actionable installation or validation failure."""
+
+
+def version_notice() -> ModuleType:
+    """Import the managed module, from a distribution or from a consumer.
+
+    The installed copy of this file runs out of `.agents/guardrails/bin/`, so the
+    import must not leave a __pycache__ in that tree.
+    """
+    sys.dont_write_bytecode = True
+    managed = SOURCE_ROOT / "payload" / "managed"
+    sys.path.insert(0, str(managed if managed.is_dir() else SOURCE_ROOT))
+    try:
+        return importlib.import_module("version_notice")
+    except ImportError as exc:
+        raise GuardrailsError(f"managed module is missing: {exc}") from exc
 
 
 def read_version() -> str:
@@ -665,6 +682,14 @@ def install_codex_native(project: Path, source: str, version: str) -> str:
     return "project+native-user"
 
 
+def carried_skip(lock_path: Path, version: str) -> dict[str, str]:
+    """Keep a hand-written skipVersion while it is higher than what is installed."""
+    module = version_notice()
+    written = module.load(lock_path).get("skipVersion")
+    skip, installed = module.parse(written), module.parse(version)
+    return {"skipVersion": written} if skip and installed and skip > installed else {}
+
+
 def write_lock(
     project: Path,
     version: str,
@@ -673,9 +698,11 @@ def write_lock(
     codex_mode: str,
     workspace_mode: str,
 ) -> None:
+    path = project / "agent-guardrails.lock.json"
     write_json(
-        project / "agent-guardrails.lock.json",
+        path,
         {
+            **carried_skip(path, version),
             "package": PACKAGE,
             "profile": "strict",
             "ref": f"v{version}",
@@ -774,7 +801,10 @@ def install(args: argparse.Namespace) -> int:
         "  Antigravity: workspace-plugin\n"
         f"  Workspace: {workspace_line}"
     )
-    return verify_project(project, expected_version=version)
+    result = verify_project(project, expected_version=version)
+    if result == 0:
+        version_notice().record_installed(version)
+    return result
 
 
 def enabled_plugin_in_settings(project: Path) -> bool:
@@ -883,7 +913,12 @@ def verify_project(project: Path, expected_version: str | None = None) -> int:
 
 
 def verify(args: argparse.Namespace) -> int:
-    return verify_project(git_root(args.project))
+    project = git_root(args.project)
+    if args.latest:
+        # First, so that the lint run by verify_project knows the outcome.
+        report = version_notice().latest_report(project)
+        print(f"guardrails verify: {report}", flush=True)
+    return verify_project(project)
 
 
 def uninstall_preview(args: argparse.Namespace) -> int:
@@ -956,6 +991,14 @@ def parse_args() -> argparse.Namespace:
         subparser.set_defaults(func=install)
     verify_parser = subparsers.add_parser("verify")
     verify_parser.add_argument("--project", default=".")
+    verify_parser.add_argument(
+        "--latest",
+        action="store_true",
+        help=(
+            "also look up the newest release of the lock's https source; being "
+            "behind does not change the exit code"
+        ),
+    )
     verify_parser.set_defaults(func=verify)
     preview = subparsers.add_parser("uninstall-preview")
     preview.add_argument("--project", default=".")

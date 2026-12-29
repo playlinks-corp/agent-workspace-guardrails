@@ -5,18 +5,22 @@ Stays silent when the project keeps its own `.agents/hooks/session-start.sh`,
 so an adopted project injects the rules index exactly once per session.
 
 A new session that finds the records over budget, and a compacted one, get up to
-two more lines from `record_budget.py`. That part is bounded in time and may fail
-in any way: the session then gets the same context without them.
+two more lines from `record_budget.py`. A new session may also get one line from
+`version_notice.py` about a newer version of this bundle. Both parts are bounded in
+time and may fail in any way: the session then gets the same context without them.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
+from types import ModuleType
 from typing import Callable
 
 
@@ -67,13 +71,32 @@ def session_source() -> str:
     return bounded(read_source, STDIN_SECONDS, "startup")
 
 
-def budget_notice(root: Path, context: str, source: str) -> str:
+def managed_module(name: str) -> ModuleType:
     # The import must not leave a __pycache__ in the consumer's tracked tree.
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import record_budget
+    return importlib.import_module(name)
 
-    return record_budget.session_notice(root, context, source)
+
+def notices(root: Path, context: str, source: str) -> str:
+    """Return the lines to append; the two parts share NOTICE_SECONDS.
+
+    One after the other, so a version notice that fails or hangs cannot take the
+    budget lines with it.
+    """
+    deadline = time.monotonic() + NOTICE_SECONDS
+
+    def budget() -> str:
+        module = managed_module("record_budget")
+        return module.session_notice(root, context, source)
+
+    lines = bounded(budget, NOTICE_SECONDS, "")
+
+    def version() -> str:
+        room = managed_module("record_budget").NOTICE_RESERVE_CHARS - len(lines)
+        return managed_module("version_notice").session_notice(root, source, room)
+
+    return lines + bounded(version, max(0, deadline - time.monotonic()), "")
 
 
 def root_dir() -> Path:
@@ -172,9 +195,7 @@ def main() -> int:
         + unprotected_warning(root)
     )
     closing = "\n</workspace-guardrails-context>"
-    notice = bounded(
-        lambda: budget_notice(root, context + closing, source), NOTICE_SECONDS, ""
-    )
+    notice = notices(root, context + closing, source)
     print(
         json.dumps(
             {

@@ -20,6 +20,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record_budget  # noqa: E402  (same directory, not an installed package)
+import version_notice  # noqa: E402
 
 DAY = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 SESSION_SOURCES = ("startup", "resume", "clear", "compact")
@@ -522,6 +523,12 @@ def warn_idle_plans(project: Path, report: Report) -> None:
     report_budget(report, record_budget.idle_plans_check(project))
 
 
+def warn_newer_version(project: Path, report: Report) -> None:
+    """W15: a newer version of this bundle is known. Reads a cache, never the
+    network."""
+    report_budget(report, version_notice.version_check(project))
+
+
 CHECKS = (
     check_memory_index,
     check_plans,
@@ -542,6 +549,7 @@ CHECKS = (
     warn_plans_index_size,
     warn_dangling_paths,
     warn_idle_plans,
+    warn_newer_version,
 )
 
 

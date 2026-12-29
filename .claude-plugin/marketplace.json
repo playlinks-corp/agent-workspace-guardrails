@@ -5,14 +5,14 @@
     "url": "https://github.com/playlinks-corp/agent-workspace-guardrails"
   },
   "description": "Strict project-scoped workflow guardrails for coding agents.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "plugins": [
     {
       "name": "agent-workspace-guardrails",
       "displayName": "Agent Workspace Guardrails",
       "source": "./plugins/agent-workspace-guardrails",
       "description": "Portable workspace rules, lifecycle context, planning discipline, secret scanning, and commit attribution.",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "author": {
         "name": "PlayLinks"
       },

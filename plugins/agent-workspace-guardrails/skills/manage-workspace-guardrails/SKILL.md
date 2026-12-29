@@ -1,6 +1,6 @@
 ---
 name: manage-workspace-guardrails
-description: Install, verify, update, troubleshoot, extend, or tidy the records of the project-scoped Agent Workspace Guardrails bundle for Claude Code, Codex, and Antigravity. Use when a repository needs strict shared agent rules, lifecycle context injection, durable plans and handoffs, Git commit attribution, staged-secret scanning, adapter validation, or a pinned guardrails version, or when its .agents records are over budget or need archiving.
+description: Install, verify, update, troubleshoot, extend, or tidy the records of the project-scoped Agent Workspace Guardrails bundle for Claude Code, Codex, and Antigravity. Use when a repository needs strict shared agent rules, lifecycle context injection, durable plans and handoffs, Git commit attribution, staged-secret scanning, adapter validation, or a pinned guardrails version, when a newer guardrails version is reported, or when its .agents records are over budget or need archiving.
 ---
 
 # Manage Workspace Guardrails
@@ -70,6 +70,35 @@ The default installs:
 
 Use `--codex-native` only when the user explicitly accepts user-scoped Codex
 plugin activation. Run `verify` again after every install or update.
+
+## Reviewing a newer version
+
+Use this when the session-start context, the lint, or `maintain.py --check` says
+`Guardrails X.Y.Z is available`. It asks for a review, not for an update at
+once, and it blocks nothing.
+
+1. Run `git status --short`. If another session's uncommitted records are in the
+   tree, leave the update for later and say so.
+2. Look the source up now. Exit code 1 means a verify error, never "outdated".
+
+   ```bash
+   python3 .agents/guardrails/bin/guardrails verify --latest --project .
+   ```
+
+3. Check out the tag `vX.Y.Z` of the lock's `source` in a temporary folder. The
+   notice also counts versions installed on this machine, so the tag may not be
+   released yet; if it is missing, stop here. An SSH source may need a hardware
+   key touch, so ask the user first.
+4. Read every `CHANGELOG.md` entry above the pinned version, including the steps
+   to take after the update.
+5. If it fits this repository, run `installer/guardrails.py update --project .`
+   from that checkout with the options the project was installed with. Pass
+   `--source` when the lock's `source` is not the default, or the update
+   replaces it. Run `verify`, follow the entries' steps, and leave the result
+   as a separate change for the user to review.
+6. If the project decides against this version, add `"skipVersion": "X.Y.Z"` to
+   `agent-guardrails.lock.json`. It silences every version up to that one, for
+   the whole team once committed, so confirm with the user first.
 
 ## Records maintenance
 

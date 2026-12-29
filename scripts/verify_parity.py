@@ -62,6 +62,8 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
     merged = os.environ.copy()
     merged["PYTHONDONTWRITEBYTECODE"] = "1"
+    # The scratch consumer must not reach the network or the user's cache.
+    merged["AGENT_GUARDRAILS_NO_UPDATE_CHECK"] = "1"
     for key in CLEAN_KEYS:
         merged.pop(key, None)
     if env:
