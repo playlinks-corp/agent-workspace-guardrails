@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -717,6 +718,108 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(lint.returncode, 0, lint.stderr)
         self.assertIn("does not import AGENTS.md", lint.stderr)
         self.assertIn("@AGENTS.md", lint.stderr)
+
+    def managed_state(self) -> dict:
+        path = self.project / ".agents" / "guardrails" / "managed-files.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_checkout_caches_are_not_installed(self) -> None:
+        """Running the scripts in a checkout leaves caches the user never sees."""
+        with tempfile.TemporaryDirectory(prefix="guardrails-source-") as other:
+            source = Path(other)
+            for name in ("installer", "payload", "plugins", ".claude-plugin"):
+                shutil.copytree(
+                    REPO / name,
+                    source / name,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+                )
+            shutil.copy2(REPO / "VERSION", source / "VERSION")
+            plugin = source / "plugins" / "agent-workspace-guardrails"
+            for planted in (
+                source / "payload" / "managed" / "__pycache__" / "lint.pyc",
+                source / "payload" / "managed" / "__pycache__" / "note.txt",
+                source / "payload" / "skeleton" / ".agents" / "loose.pyc",
+                plugin / "hooks" / "__pycache__" / "session-start.pyc",
+            ):
+                planted.parent.mkdir(exist_ok=True)
+                planted.write_bytes(b"cache")
+            completed = run(
+                [
+                    sys.executable,
+                    str(source / "installer" / "guardrails.py"),
+                    "install",
+                    "--project",
+                    str(self.project),
+                    "--no-claude-native",
+                ],
+                cwd=source,
+            )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        installed = [*self.snapshot(), *self.managed_state()["files"]]
+        self.assertEqual(
+            [name for name in installed if "__pycache__" in name or ".pyc" in name], []
+        )
+
+    def test_update_drops_a_cache_an_earlier_release_recorded(self) -> None:
+        self.assertEqual(self.install().returncode, 0)
+        relative = ".agents/guardrails/__pycache__/lint.pyc"
+        cache = self.project / relative
+        cache.parent.mkdir()
+        cache.write_bytes(b"rebuilt since")
+        state = self.managed_state()
+        state["files"][relative] = "0" * 64
+        (self.project / ".agents" / "guardrails" / "managed-files.json").write_text(
+            json.dumps(state), encoding="utf-8"
+        )
+        updated = self.install()
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+        self.assertFalse(cache.exists())
+        self.assertNotIn(relative, self.managed_state()["files"])
+
+    def test_record_budget_files_are_managed_like_the_others(self) -> None:
+        self.assertEqual(self.install().returncode, 0)
+        guardrails = self.project / ".agents" / "guardrails"
+        self.assertTrue((guardrails / "maintain.py").stat().st_mode & 0o111)
+        preview = run(
+            [
+                sys.executable,
+                str(INSTALLER),
+                "uninstall-preview",
+                "--project",
+                str(self.project),
+            ],
+            cwd=REPO,
+        ).stdout
+        for name in ("maintain.py", "record_budget.py"):
+            with self.subTest(name=name):
+                self.assertIn(f"- .agents/guardrails/{name}\n", preview)
+                path = guardrails / name
+                original = path.read_bytes()
+                path.write_bytes(original + b"# local edit\n")
+                verified = run(
+                    [
+                        sys.executable,
+                        str(INSTALLER),
+                        "verify",
+                        "--project",
+                        str(self.project),
+                    ],
+                    cwd=REPO,
+                )
+                self.assertEqual(verified.returncode, 1)
+                self.assertIn(
+                    f"managed file drift: .agents/guardrails/{name}", verified.stderr
+                )
+                path.write_bytes(original)
+
+    def test_update_keeps_an_existing_plans_index(self) -> None:
+        custom = "# Plans Index\n\n| Plan | Status |\n|---|---|\n"
+        index = self.project / ".agents" / "plans" / "INDEX.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(custom, encoding="utf-8")
+        completed = self.install()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(index.read_text(encoding="utf-8"), custom)
 
     def test_uninstall_preview_is_non_mutating(self) -> None:
         completed = self.install()

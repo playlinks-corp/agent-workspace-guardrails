@@ -21,4 +21,5 @@ Add one line per accepted decision with when it must be read.
 ## Pointers
 
 - `plans/INDEX.md` — plan status and evidence.
-- `handoffs/LATEST.md` — newest cross-session handoff.
+- `handoffs/LATEST.md` — newest cross-session handoff, or the plan that
+  carries the outcome instead.

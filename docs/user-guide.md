@@ -4,7 +4,8 @@
 
 설치기는 현재 repository 안에 다음 항목을 추적 가능한 파일로 만든다.
 
-- `.agents/guardrails/`: 버전이 고정된 hook, lint, 검증 CLI
+- `.agents/guardrails/`: 버전이 고정된 hook, lint, 검증 CLI, 기록 정리 명령
+  (`maintain.py`)
 - `.agents/guardrails/claude-marketplace/`: Claude project-local marketplace
 - `.agents/plugins/agent-workspace-guardrails/`: Antigravity workspace plugin
 - `.agents/skills/manage-workspace-guardrails/`: Codex project skill
@@ -73,9 +74,9 @@ Git for Windows의 `sh.exe`를 찾아보고 없으면 경고한다. **Windows �
 항상 `main`이 아니라 검토한 SemVer tag를 받는다.
 
 ```bash
-git clone --branch v0.2.3 --depth 1 \
+git clone --branch v0.3.0 --depth 1 \
   https://github.com/playlinks-corp/agent-workspace-guardrails.git \
-  /tmp/agent-workspace-guardrails-v0.2.3
+  /tmp/agent-workspace-guardrails-v0.3.0
 ```
 
 사내 mirror 에서 받으려면 그 URL 을 쓰고 `--source` 로 provenance 를 맞춘다.
@@ -84,7 +85,7 @@ checksum release asset을 받았다면 먼저 확인한다.
 
 ```bash
 cd /tmp
-shasum -a 256 -c agent-workspace-guardrails-0.2.3.sha256
+shasum -a 256 -c agent-workspace-guardrails-0.3.0.sha256
 ```
 
 ### 4.2 대상 프로젝트에 설치
@@ -92,7 +93,7 @@ shasum -a 256 -c agent-workspace-guardrails-0.2.3.sha256
 대상 repository root에서 실행한다.
 
 ```bash
-python3 /tmp/agent-workspace-guardrails-v0.2.3/installer/guardrails.py \
+python3 /tmp/agent-workspace-guardrails-v0.3.0/installer/guardrails.py \
   install --project .
 ```
 
@@ -212,7 +213,160 @@ commit한다. Codex commit은 직전에 아래 출력을 생성하고 그대로 
 agent가 시작되면 rules index와 latest handoff가 context에 주입된다.
 새로운 task는 필요한 memory/decision만 추가로 읽는다.
 
-## 8. 버전 업데이트
+## 8. 기록 예산과 정리
+
+`.agents/`의 플랜과 handoff는 쌓이기만 하고, 색인은 세션마다 context에
+들어간다. 번들은 그 크기를 재서 기준을 넘으면 알리고, 기계적으로 할 수 있는
+정리는 명령 하나로 처리한다.
+
+### 8.1 검사와 기준
+
+lint(commit 때 `pre-commit`이 실행)와 `maintain.py --check`가 같은 값을 잰다.
+기준값은 번들 상수이며 프로젝트별 설정은 없다.
+
+| 검사 | 기준 | lint 결과 |
+|---|---|---|
+| session-start 주입 길이 | 7,400자 초과 | 경고 W9 |
+| session-start 주입 길이 | 9,400자 초과 | **오류 E10, commit 차단** |
+| 주입 토큰 추정 | 4,800 초과(Codex hook 한도 6000의 80%) | 경고 W10 |
+| 보관 대상(닫힌 플랜 + handoff) | 합계 10개 이상 | 경고 W11 |
+| `plans/INDEX.md` 길이 | 10,000자 초과 | 경고 W12 |
+| 없는 파일을 가리키는 기록 경로 | 1개 이상 | 경고 W13 |
+| 30일 넘게 commit이 없는 진행 중 플랜 | 플랜마다 | 경고 W14 |
+
+- 주입 길이의 한도는 8,000자와 10,000자다. hook이 덧붙일 수 있는 알림의 최대
+  길이 600자를 미리 더해서 비교하므로 실제 기준이 7,400자와 9,400자가 된다.
+  `--check` 표에는 `7600 (+600 reserved)`, `8000 / 10000`처럼 표시된다.
+- 토큰 수는 ASCII 4자 또는 그 밖의 문자 1자를 1토큰으로 센 추정이라 경고만
+  한다.
+- 보관 대상은 30일이 넘은 기록이다. 플랜은 닫힌 섹션에 있으면서 그 파일의
+  마지막 commit이, handoff는 파일 이름의 날짜가 기준이다. `LATEST.md`가
+  가리키는 기록과 한 번도 commit되지 않은 플랜은 제외한다.
+- W13은 `.agents/` 안의 문서에서 `plans/`, `handoffs/`, `decisions/`,
+  `memory/`의 파일을 가리키는 경로를 본다. `archive/`, `sessions/`,
+  `templates/` 안의 문서는 보고하지 않는다. 다만 `archive/` 안의 문서도 경로
+  수정은 받는다.
+- 플랜 색인에 표지(8.5)가 없으면 W12와 W14는 건너뛰고 플랜은 보관 대상이 되지
+  않는다. handoff는 표지와 관계없이 센다.
+- 프로젝트가 자체 `.agents/hooks/session-start.sh`를 쓰면 번들 hook이 침묵하므로
+  주입 길이와 토큰 검사를 건너뛴다.
+
+### 8.2 세션 시작 알림
+
+Claude Code와 Codex의 SessionStart hook은 세션이 시작된 방식(`source`)에 따라
+주입 끝에 줄을 덧붙인다.
+
+| `source` | 덧붙는 내용 |
+|---|---|
+| `startup`, `clear` | 보관 대상, 주입 길이, 플랜 색인 길이 중 기준을 넘은 것이 있을 때만 두 줄 |
+| `compact` | 예산과 관계없이 한 줄 |
+| 그 밖(`resume` 등) | 없음 |
+
+기준을 넘었을 때의 두 줄은 다음 형태다. 첫 줄에는 넘은 항목만, 둘째 줄에는 그
+항목에 해당하는 지시만 들어간다. 아래는 셋 다 넘은 예다.
+
+```text
+- Over budget: records to archive (over 30 days old): 12 (3 plans, 9 handoffs), limit 10; session-start injection, characters: 7600 (+600 reserved), limit 8000 / 10000; plans/INDEX.md, characters: 11000, limit 10000.
+- Before this session first writes .agents records, run `python3 .agents/guardrails/maintain.py --apply` and include its result in the same change. Shorten .agents/memory/INDEX.md or .agents/handoffs/LATEST.md. Shorten .agents/plans/INDEX.md.
+```
+
+compact 뒤의 한 줄은 다음과 같다.
+
+```text
+- This session was compacted: rule files and plan sections read earlier are no longer in context. Re-read .agents/memory/constraints.md before plan work or a commit, and the ## Status of the plan you are continuing.
+```
+
+- hook은 알리기만 하고 파일을 옮기지 않는다. 토큰 추정, 없는 경로, 멈춘 플랜은
+  lint만 알린다.
+- 주입이 이미 10,000자를 넘었다면 Claude Code는 전문 대신 파일 경로와 앞부분
+  미리보기만 전달한다. 알림은 끝에 있어 미리보기에 들어가지 않으므로, 이 상태는
+  세션에서 보이지 않고 lint의 E10이 알린다.
+- Antigravity는 자체 hook(`PreInvocation`)을 사용하므로 이 알림을 받지 않는다.
+  lint와 `maintain.py`는 똑같이 쓸 수 있다.
+- 프로젝트가 자체 `.agents/hooks/session-start.sh`를 쓰면 이 알림도 없다. 자체
+  pre-commit을 유지해 번들 lint를 실행하지 않는 프로젝트라면 commit 때의 경고도
+  없으므로 `maintain.py --check`를 직접 실행한다.
+
+### 8.3 `maintain.py`
+
+```bash
+python3 .agents/guardrails/maintain.py --check   # 기본값. 표만 출력한다
+python3 .agents/guardrails/maintain.py --apply   # 보관하고 경로를 고친다
+```
+
+`--apply`가 하는 일:
+
+1. 보관 대상을 `plans/archive/`, `handoffs/archive/`로 옮긴다.
+2. 옮긴 플랜의 색인 행을 `plans/archive/INDEX.md`로 내린다. 월별 제목
+   (`## YYYY-MM`)은 플랜 파일 이름의 날짜를 따른다.
+3. 이 repo의 `*.md`에서 보관된 기록을 가리키는 경로와 상대 링크를 고친다. git이
+   무시하는 파일과 번들의 managed 파일은 건드리지 않는다.
+4. lint를 실행하고 그 결과를 종료 코드로 돌려준다.
+
+파일을 지우거나 문장을 고치거나 commit하지 않는다. 추적 중인 파일은 `git mv`로
+옮기므로 **이동은 staged 상태가 되지만 경로 수정과 색인 변경은 staged가 아니다.**
+diff를 검토하고 함께 stage해서 한 commit에 넣는다.
+
+동시에 열린 세션과 부딪히지 않도록 15분 안에 바뀐 파일은 건너뛰고 목록을
+출력한다. `plans/INDEX.md`나 `plans/archive/INDEX.md`가 방금 바뀌었다면 플랜은
+하나도 옮기지 않는다. 파일 수정 시각으로 판단하므로 방금 clone한 repo에서도
+건너뛴다. 15분 뒤에 다시 실행하면 나머지가 처리된다.
+
+닫을지, 지울지, 합칠지처럼 판단이 필요한 정리는 자동으로 하지 않는다. agent에게
+기록 정리를 요청하면 `manage-workspace-guardrails` skill의 "Records maintenance"
+순서를 따른다.
+
+### 8.4 `handoffs/LATEST.md`의 두 형식
+
+handoff를 가리키는 형식:
+
+```text
+File: 2026-01-15-example.md
+```
+
+플랜의 `## Status`가 이미 결과를 담고 있으면 handoff를 쓰지 않고 플랜을
+가리킨다. 결과가 바뀔 때마다 `Updated`도 고친다.
+
+```text
+Plan: 2026-01-10-example.md
+Updated: 2026-01-15
+```
+
+`File:`의 대상은 `handoffs/`에, `Plan:`의 대상은 `plans/` 바로 아래에 있어야
+한다. 가리키는 날짜(`File:`은 파일 이름, `Plan:`은 `Updated`)보다 새 날짜의
+handoff가 있으면 오류다. 둘 다 있으면 `File:`만 읽고 `Plan:`은 무시하며, 둘 다
+없으면 오류다. 이 오류들은 commit을 막는다.
+
+프로젝트가 자체 lint나 session-start hook을 함께 쓴다면 `Plan:` 형식을 쓰기 전에
+그쪽도 이 형식을 읽는지 확인한다. `File:`만 읽는 검사는 commit을 막을 수 있다.
+
+### 8.5 기존 프로젝트에 표지 추가
+
+새로 설치한 프로젝트의 `plans/INDEX.md`에는 표지가 들어 있다. 기존 색인은
+프로젝트 소유라 update가 고치지 않으므로 한 번 직접 추가한다.
+
+1. 색인이 상태 열을 가진 표 하나라면 진행 중 섹션과 닫힌 섹션으로 먼저 나눈다.
+   표 머리행은 양쪽에 둔다.
+2. 각 `## ` 제목 바로 아래에 표지를 넣는다. 제목의 문구와 언어는 자유다. 섹션은
+   다음 `## ` 제목까지다.
+
+   ```markdown
+   ## 진행 중
+   <!-- guardrails:plans:active -->
+
+   ## 완료
+   <!-- guardrails:plans:closed -->
+   ```
+
+3. 플랜마다 표 행이나 목록 항목을 하나씩 둔다. 플랜은 링크(`[제목](이름.md)`)나
+   백틱 파일 이름(`` `이름.md` ``)으로 적으며, 행은 거기서 처음 나오는 플랜의
+   것으로 본다.
+4. `maintain.py --check`로 확인하고, 색인을 고친 지 15분이 지난 뒤 `--apply`를
+   실행한다. 표지를 넣기 전에 `--apply`를 먼저 실행하지 않는다. 표지가 없으면
+   handoff만 옮겨지는데, 이때 경로가 고쳐진 플랜은 그 결과를 commit한 날부터 다시
+   30일을 세므로 보관이 늦어진다.
+
+## 9. 버전 업데이트
 
 새 태그를 별도 checkout에서 검토한 뒤 기존 install 명령 대신
 `update`를 실행한다.
@@ -233,7 +387,7 @@ python3 .agents/guardrails/bin/guardrails verify --project .
 업데이트는 lock version이 바뀌고 diff가 생긴다. review와 project
 commit 없이는 다른 사용자의 clone에 적용되지 않는다.
 
-## 9. 제거 전 영향 확인
+## 10. 제거 전 영향 확인
 
 자동 삭제 대신 non-mutating preview를 제공한다.
 
@@ -246,7 +400,7 @@ python3 .agents/guardrails/bin/guardrails \
 plugin cleanup 명령이 표시된다. 실제 제거는 diff를 review할 수 있는
 별도 변경으로 수행한다.
 
-## 10. 문제 해결
+## 11. 문제 해결
 
 ### `unmanaged file collision`
 

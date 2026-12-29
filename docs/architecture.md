@@ -125,6 +125,74 @@ agent runtime hook은 사용자가 trust를 거절하거나 vendor 기능을 끄
 
 human commit은 trailer가 없어도 warning만 출력한다.
 
+## 기록 예산
+
+기록을 쓰게 하는 규칙만 있고 줄이는 장치가 없으면 플랜, handoff, 색인은 계속
+늘어난다. 번들은 자신이 주입하는 양과 agent가 읽게 만드는 기록의 양에 예산을
+둔다. 사용법과 기준값은 사용자 가이드 8절에 있다.
+
+### 측정은 한 곳에서
+
+`payload/managed/record_budget.py`가 모든 값을 재고 lint, `maintain.py`,
+session-start hook이 이를 함께 쓴다. 기준이 세 곳에 있으면 hook이 정리하라고 한
+것을 lint가 문제없다고 하는 식으로 어긋난다. 이 모듈은 프로젝트에 아무것도 쓰지
+않는다.
+
+| 사용처 | 역할 |
+|---|---|
+| session-start hook | 세션이 바로 조치할 수 있는 초과만 알림 |
+| `lint.py` | commit 때 전부 검사, 주입 길이 초과만 차단 |
+| `maintain.py` | 표로 출력(`--check`), 기계적인 정리(`--apply`) |
+
+주입 길이는 managed hook을 `resume`으로 실제 실행해서 잰다. `resume` 출력에는
+알림이 붙지 않으므로 hook과 측정이 서로를 끝없이 호출하지 않는다. 대신 알림의
+최대 길이를 여유분으로 더해, 알림 때문에 한도를 넘는 일을 막는다.
+
+### hook은 알리기만 한다
+
+hook이 세션 시작에 파일을 옮기면 같은 checkout에서 일하는 다른 세션과 부딪히고,
+사용자가 요청하지 않은 diff가 생긴다. 그래서 이동은 agent나 사람이
+`maintain.py --apply`를 실행할 때만 일어난다. 이 명령도 기계적인 것만 처리한다.
+플랜이 끝났는지, 두 기록이 충돌하는지는 판단이라 skill의 체크리스트로 남긴다.
+
+알림은 부가 기능이므로 실패해도 색인 주입을 막지 않는다. stdin 읽기와 측정에는
+hook timeout(10초)보다 짧은 시간 제한이 있고, 오류나 시간 초과가 나면 알림 없이
+기존 context를 그대로 출력한다.
+
+### 발동 기준이 context 사용률이 아닌 이유
+
+hook은 세션의 context가 얼마나 찼는지 알 수 없고, 그 관리는 각 agent의
+compaction이 맡는다. compaction은 한 세션을 이어 가기 위한 요약이고, `.agents/`
+기록은 세션과 agent 사이에 남는 파일이다. 번들이 책임질 수 있는 것은 자신이
+주입하는 양과 읽게 만드는 양이므로 그것을 기준으로 삼는다. 별도 예약 실행은 없고
+세션 시작과 commit이 점검 주기가 된다.
+
+### compaction 전후의 agent별 동작
+
+2026-12-24에 조회한 각 vendor의 공개 문서 기준이다. 실제 동작을 측정한 결과가
+아니며 vendor가 바꿀 수 있다.
+
+| | Claude Code | Codex |
+|---|---|---|
+| compaction 뒤 | SessionStart hook을 `source: compact`로 다시 실행 | 같음 |
+| hook context 한도 | 10,000자. 넘으면 파일 경로와 앞 2,000자 미리보기만 전달 | 토큰 기준. handler별 `additionalContextLimit`, 번들은 6000 |
+| compaction hook의 context 주입 | 불가. `PreCompact` stdout은 요약 지침이 된다 | 불가. stdout을 무시한다 |
+| hook 정의 변경 | 확인하지 않음 | 다시 신뢰해야 실행된다 |
+
+- compaction용 hook으로는 context를 넣을 수 없으므로, 다시 읽으라는 안내는
+  `compact`로 재실행되는 SessionStart가 맡는다.
+- 10,000자를 넘으면 세션은 rules index 대부분을 받지 못하므로, 예산 검사 중 이
+  항목만 commit을 막는다. Codex 쪽은 토큰 수가 추정이라 경고만 한다.
+- Codex의 재신뢰를 피하려고 hook 정의(matcher, timeout, 한도)는 바꾸지 않고
+  script만 바꿨다.
+
+확인하지 못한 것:
+
+- Codex가 정의는 그대로이고 script 내용만 바뀐 경우에도 재신뢰를 요구하는지.
+- 번들의 토큰 추정이 Codex의 실제 계산과 얼마나 다른지.
+- Antigravity의 compaction 동작과 주입 한도. 번들의 Antigravity hook은 첫
+  호출에만 주입하고 예산 알림은 내지 않는다.
+
 ## 충돌 전략
 
 | 상황 | 동작 |

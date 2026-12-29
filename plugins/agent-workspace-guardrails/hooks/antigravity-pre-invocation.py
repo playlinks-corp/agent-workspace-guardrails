@@ -5,7 +5,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import sys
+
+
+# Antigravity runs the command in the plugin folder, so without workspacePaths
+# the project is found from <project>/.agents/plugins/<plugin>/hooks/<this file>.
+PROJECT = Path(__file__).resolve().parents[4]
+FRONTMATTER = re.compile(r"\A---\n.*?\n---\n+", re.DOTALL)
 
 
 def main() -> int:
@@ -19,7 +26,7 @@ def main() -> int:
         return 0
 
     roots = event.get("workspacePaths") or []
-    root = Path(roots[0]).resolve() if roots else Path.cwd().resolve()
+    root = Path(roots[0]).resolve() if roots else PROJECT
     index_path = root / ".agents" / "memory" / "INDEX.md"
     handoff_path = root / ".agents" / "handoffs" / "LATEST.md"
     rules_path = (
@@ -38,9 +45,8 @@ def main() -> int:
         ("Latest handoff", handoff_path),
     ):
         if path.is_file():
-            chunks.append(
-                f"## {label}\n\n{path.read_text(encoding='utf-8').rstrip()}"
-            )
+            text = FRONTMATTER.sub("", path.read_text(encoding="utf-8"))
+            chunks.append(f"## {label}\n\n{text.rstrip()}")
 
     message = "<workspace-guardrails-context>\n" + "\n\n".join(chunks)
     message += "\n</workspace-guardrails-context>"
